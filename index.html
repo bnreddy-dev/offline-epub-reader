@@ -941,7 +941,7 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
         </select>
       </div>
       <div class="set-note" id="kokoroNote">Your phone's own voice reads instantly — no download, works offline. Natural AI voice and Google voice are options above.</div>
-      <div class="set-note" id="appVersion">Version 3.10.0</div>
+      <div class="set-note" id="appVersion">Version 3.10.1</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1089,7 +1089,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.0';
+const APP_VERSION = '3.10.1';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -2234,7 +2234,7 @@ async function warmEnglishBook(token) {
    offline; if the worker is not active the audio still plays direct. */
 function googleTtsUrl(text, lang) {
   const lc = langCode(lang);
-  const params = new URLSearchParams({ ie: 'UTF-8', tl: lc === 'hi' ? 'hi' : (lc === 'en' ? 'en' : 'te'), client: 'tw-ob', total: '1', idx: '0', textlen: String(text.length), q: text });
+  const params = new URLSearchParams({ ie: 'UTF-8', tl: lc === 'hi' ? 'hi' : (lc === 'en' ? 'en-IN' : 'te'), client: 'tw-ob', total: '1', idx: '0', textlen: String(text.length), q: text });
   return 'https://translate.google.com/translate_tts?' + params.toString();
 }
 function gtEstimateSec(text) {
@@ -2773,13 +2773,17 @@ function refreshDeviceVoices() {
   try { DEVICE_VOICES = (window.speechSynthesis && speechSynthesis.getVoices()) || []; } catch (e) { DEVICE_VOICES = []; }
   return DEVICE_VOICES;
 }
-function deviceVoiceFor(lang) {
+function deviceVoiceFor(lang, indianOnly) {
   if (!window.speechSynthesis) return null;
   if (!DEVICE_VOICES.length) refreshDeviceVoices();
   const code = langCode(lang);
   const matches = DEVICE_VOICES.filter(v => v.lang && v.lang.toLowerCase().indexOf(code) === 0);
   if (!matches.length) return null;
-  return matches.find(v => v.localService) || matches.find(v => v.default) || matches[0];
+  // Indian voices first (en-IN / te-IN / hi-IN), local (offline) first.
+  const indian = matches.filter(v => v.lang.toLowerCase() === code + '-in');
+  const pool = indian.length ? indian : (indianOnly ? [] : matches);
+  if (!pool.length) return null;
+  return pool.find(v => v.localService) || pool.find(v => v.default) || pool[0];
 }
 function deviceChunks(text) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -2832,9 +2836,12 @@ async function synthesizeNeural(text, lang, opts) {
     return synthesizeGoogle(clean, lang, opts);
   }
   if (langCode(lang) === 'en' && settings.enVoice === 'device') {
+    const dvIn = deviceVoiceFor(lang, true);
+    if (dvIn) return { format: 'device', text: clean, voice: dvIn, duration: Math.max(1, clean.length / 15) };
+    if (navigator.onLine) return synthesizeGoogle(clean, lang, opts); // Indian Google voice next
     const dv = deviceVoiceFor(lang);
     if (dv) return { format: 'device', text: clean, voice: dv, duration: Math.max(1, clean.length / 15) };
-    return synthesizeGoogle(clean, lang, opts); // no English device voice: Google, still instant
+    return synthesizeGoogle(clean, lang, opts);
   }
   // v3.9.4: Fast English voice (Google, online) for devices too slow
   // for on-device synthesis — same gap-free GT pipeline as Telugu.
@@ -5023,23 +5030,14 @@ function currentMoodRule() {
   return MOODS[moodName] || MOODS.neutral;
 }
 function effectiveRate() {
-  const genre = GENRES[currentGenre()] || GENRES.thriller;
-  const moodRule = currentMoodRule();
-  // v3.4 (fix g): the genre base and the mood speed used to MULTIPLY, so a
-  // thriller (base 0.90) in its own tense mood (0.85) played at 0.765x —
-  // that is why 1x felt like 0.5x-0.7x, slow and robotic. The genre base IS
-  // the pace for the book; the mood only varies it RELATIVE to the genre's
-  // own mood, so the genre's own mood plays at exactly the genre base
-  // (thriller tense = 0.90, not 0.765). Other moods vary around it.
-  const genreMoodSpeed = (MOODS[genre.mood] || MOODS.neutral).speed;
-  const moodFactor = moodRule.speed / genreMoodSpeed;
-  return clamp(state.speed * genre.base * moodFactor, 0.4, 2.5);
+  // v3.10.1 (user, 2026-12-20): no genre/mood voice modulation —
+  // the voice plays at exactly the speed the user chose.
+  return clamp(state.speed, 0.4, 2.5);
 }
 function pauseAfterSentence() {
+  // v3.10.1: plain pauses only — no mood-based timing.
   const s = state.sentences[state.sentenceIndex];
-  const rule = currentMoodRule();
-  let ms = rule.pause;
-  if (s && s.reveal) ms = Math.max(ms, rule.reveal);
+  let ms = 250;
   if (s && /\.\.\.|…/.test(s.text)) ms += 400;
   return ms;
 }
