@@ -22,35 +22,41 @@
    display (Georgia / Noto Serif Telugu) carries titles, humanist sans
    (system-ui / Noto Sans Telugu) carries UI+reading — shared Noto
    anchor for Telugu. */
-/* Theme: book page — warm cream paper, timeless/safe base (rule 17) */
+/* Theme: book — learned trio "Atlas": Ivory #F8F0DD (60) + Deep Atlas
+   Navy #0F2167 (30, the desk) + Gold #BB7A2A (10, deepened to #8a5a10
+   for AA text). Navy-ink text on ivory paper; the page glows on the
+   navy desk like a book on a dark table. */
 [data-theme="book"] {
-  --bg: #f5eedd; --surface: #fffaf0; --surface2: #efe4c8;
-  --text: #2a241c; --muted: #71634c; --border: #e3d5b8; /* muted darkened v3.8: 5.06:1 on bg, 5.62:1 on surface */
-  --accent: #a34a16; --accent-text: #fffaf0;
-  --highlight: #ffe9a8; --speak: #ffdf8a; --word: #7c4d08; /* word darkened v3.8: was 2.57:1 on speak (fail), now 5.54:1 */
-  --header-bg: #fbf5e4; --shadow: rgba(70,45,10,.14);
-  --paper-shadow: 0 1px 2px rgba(70,45,10,.08), 0 8px 28px rgba(70,45,10,.12);
-  --desk: #d8c69a; /* v3.2: the "desk" around the page — clearly darker than the paper */
+  --bg: #f3ead2; --surface: #fffaf0; --surface2: #f0e3c4;
+  --text: #1d2440; --muted: #5a5f7a; --border: #e0d0a8;
+  --accent: #8a5a10; --accent-text: #fffaf0;
+  --highlight: #ffe9a8; --speak: #f7df9a; --word: #7c4d08;
+  --header-bg: #fbf5e4; --shadow: rgba(15,33,103,.16);
+  --paper-shadow: 0 1px 2px rgba(15,33,103,.10), 0 10px 32px rgba(15,33,103,.28);
+  --desk: #0F2167;
 }
-/* Theme: white — clean, airy, terracotta accent (one palette family, v3.8) */
+/* Theme: white — learned trio: Warm Ivory #F3EEE8 (60) + Deep Teal
+   Green #17645F (30, the desk) + Coral Orange #FF6B45 (10, deepened
+   to #b03a0a for AA). */
 [data-theme="white"] {
-  --bg: #f7f7f7; --surface: #ffffff; --surface2: #e9e9e6; /* v3.8 rule 21: near-white bg so white cards still read as surfaces; #F7F7F7 is the closest-to-white step */ /* v3.6.4 (F76): --bg was #f4f4f2 light grey — the home screen then looked like the theme had reset after reload; "White" must read white everywhere, not only on the reader paper */
-  --text: #191919; --muted: #616161; --border: #dcdcd8;
-  --accent: #a34a16; --accent-text: #fffaf0; /* v3.8: one accent family (terracotta/amber) across all themes — the old blue broke the brand palette */
-  --highlight: #fff3a3; --speak: #ffe98a; --word: #a34a16;
-  --header-bg: #ffffff; --shadow: rgba(0,0,0,.10);
-  --paper-shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 28px rgba(0,0,0,.10);
-  --desk: #f7f7f7; /* v3.8: matches near-white bg (rule 21); the white page stays distinct via border+shadow. v3.6.5: the "desk" around the page — was #d2d2cf (light grey RGB 210,210,207), which is exactly the grey the v3.6.4 live test measured in the reader after reload. v3.6.4 fixed only --bg (home); the reader desk is var(--desk), not var(--bg). "White" must read white in the reader too, not only on home */
+  --bg: #F3EEE8; --surface: #ffffff; --surface2: #e9f0ee;
+  --text: #17302c; --muted: #4d635e; --border: #d8e2de;
+  --accent: #b03a0a; --accent-text: #ffffff;
+  --highlight: #fff3a3; --speak: #ffe3b3; --word: #8a4b00;
+  --header-bg: #ffffff; --shadow: rgba(23,100,95,.12);
+  --paper-shadow: 0 1px 2px rgba(23,100,95,.08), 0 10px 32px rgba(23,100,95,.22);
+  --desk: #17645F;
 }
-/* Theme: dark — warm charcoal, warm light text (never black font on dark bg) */
+/* Theme: dark — learned trio: Deep Graphite #1C1C20 (60) + Soft Cloud
+   White #F2F2F1 (30, text/surfaces) + Sunshine Yellow #FFC328 (10). */
 [data-theme="dark"] {
-  --bg: #171310; --surface: #221d18; --surface2: #2e2822;
-  --text: #f0e9db; --muted: #a89c87; --border: #3d362d;
-  --accent: #e0a458; --accent-text: #1c150e;
-  --highlight: #4d3d17; --speak: #6b5518; --word: #ffd98a; /* word lightened v3.8: was 3.27:1 on speak, now 5.29:1 */
-  --header-bg: #1d1813; --shadow: rgba(0,0,0,.5);
+  --bg: #1C1C20; --surface: #26262c; --surface2: #2f2f36;
+  --text: #F2F2F1; --muted: #a7a7ad; --border: #3a3a42;
+  --accent: #FFC328; --accent-text: #1C1C20;
+  --highlight: #4d3d17; --speak: #5c4a12; --word: #ffd98a;
+  --header-bg: #222228; --shadow: rgba(0,0,0,.5);
   --paper-shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 28px rgba(0,0,0,.45);
-  --desk: #0c0908; /* v3.2: the "desk" around the page */
+  --desk: #101013;
 }
 html, body { height: 100%; }
 body {
@@ -410,6 +416,21 @@ body.focus-mode .focus-exit-btn { display: inline-flex; }
   .chapter-list li:hover { background: var(--surface2); }
   .mini-btn:hover { border-color: var(--accent); }
 }
+/* v3.9.5: device-class layout (physical screen, not layout viewport).
+   Phone: one-column library, slim chrome, bigger reading text. */
+body.dev-phone .recent-list { display: flex; flex-direction: column; }
+body.dev-phone .play-below { display: none; } /* audio bar carries play; one bottom bar like Play Books */
+body.dev-phone .reader-header .icon-btn { min-width: 40px; min-height: 40px; }
+body.dev-phone .page-content { font-size: 1.06em; }
+body.dev-phone .sheet-card { max-width: none; }
+/* v3.9.5: phone header keeps back + chapters + menu; the rest live in
+   the menu (explicit device-class rule — desktop-site mode defeats
+   width breakpoints, user screenshots 2026-12-20). */
+body.dev-phone #btnTheme, body.dev-phone #btnFocus, body.dev-phone #btnBookmark,
+body.dev-phone #btnNote, body.dev-phone #btnReaderSettings { display: none; }
+body.dev-phone .hdr-title { font-size: 15px; }
+body.dev-phone .hdr-author { font-size: 12px; }
+body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
 /* v3.8.6: update popup — centered on every device. */
 .update-popup { align-items: center; z-index: 95; }
 .update-card { max-width: 420px; border-radius: 18px; text-align: center; margin: 0 16px; }

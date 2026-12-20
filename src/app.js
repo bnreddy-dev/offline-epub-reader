@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.9.4';
+const APP_VERSION = '3.9.5';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -801,7 +801,7 @@ async function ensureKokoroWorker() {
     const attempts = [{ device: 'auto', stall: 45000 }, { device: 'wasm', stall: 60000 }];
     for (let attempt = 0; attempt < attempts.length; attempt++) {
       try {
-        await kokoroWorkerCall({ type: 'load', device: attempts[attempt].device }, KOKORO_LOAD_TIMEOUT_MS, attempts[attempt].stall);
+        await kokoroWorkerCall({ type: 'load', device: attempts[attempt].device, dtype: await kokoroPreferredDtype() }, KOKORO_LOAD_TIMEOUT_MS, attempts[attempt].stall);
         return true;
       } catch (e) {
         lastErr = e;
@@ -838,10 +838,10 @@ async function ensureKokoro(progressCb) {
       const stall = new Promise((_, rej) => { stallReject = rej; });
       let stallTimer = setTimeout(() => stallReject(new Error('webgpu load stalled')), 45000);
       const cb = (p) => { clearTimeout(stallTimer); stallTimer = setTimeout(() => stallReject(new Error('webgpu load stalled')), 45000); if (progressCb) progressCb(p); };
-      tts = await Promise.race([KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: 'q4', device, progress_callback: cb }), stall]);
+      tts = await Promise.race([KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: await kokoroPreferredDtype(), device, progress_callback: cb }), stall]);
       clearTimeout(stallTimer);
     } catch (e1) {
-      if (device !== 'wasm') { device = 'wasm'; tts = await KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: 'q4', device, progress_callback: progressCb || null }); }
+      if (device !== 'wasm') { device = 'wasm'; tts = await KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: await kokoroPreferredDtype(), device, progress_callback: progressCb || null }); }
       else throw e1;
     }
     NEURAL.kokoroDevice = device; updateKokoroDiag();
@@ -923,7 +923,7 @@ function kokoroWorker2Call(msg, timeoutMs) {
 async function ensureKokoroWorker2() {
   if (!kokoroWorker2Wanted()) return false;
   if (!kokoroWorker2Ready) {
-    kokoroWorker2Ready = kokoroWorker2Call({ type: 'load', device: NEURAL.kokoroDevice || 'wasm' }, 240000)
+    kokoroWorker2Ready = kokoroPreferredDtype().then(dt => kokoroWorker2Call({ type: 'load', device: NEURAL.kokoroDevice || 'wasm', dtype: dt }, 240000))
       .then(() => { updateKokoroDiag(); return true; })
       .catch(() => { kokoroWorker2Ready = null; return false; });
   }
@@ -2662,6 +2662,13 @@ async function prepareVoiceForBook() {
           persisted = !!precached && await kokoroModelCached().catch(() => false);
         }
         await precacheKokoroVoice(neuralVoiceFor(lang)).catch(() => {});
+        // v3.9.5: one real synthesis during setup forces the whole
+        // runtime (ONNX WASM binaries) into cache — offline Play then
+        // needs zero network. Failure here is reported, not hidden.
+        if (persisted) {
+          try { await synthesizeKokoro('Ready.', neuralVoiceFor(lang), 1, null, false); }
+          catch (eS) { persisted = false; }
+        }
         if (!already) {
           if (persisted) {
             const st = langDlState(); st[lang] = { downloaded: true, at: Date.now() }; saveLangDlState(st);
@@ -2963,6 +2970,17 @@ const KOKORO_MODEL_BASE = 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0
 const KOKORO_MODEL_FILES = ['config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/model_q4.onnx'];
 const KOKORO_MODEL_MAIN = KOKORO_MODEL_BASE + 'onnx/model_q4.onnx';
 const KOKORO_MODEL_Q8 = KOKORO_MODEL_BASE + 'onnx/model_quantized.onnx';
+// v3.9.5: use whichever model is already downloaded — Play must never
+// trigger a surprise second model download.
+async function kokoroPreferredDtype() {
+  try {
+    if (!window.caches) return 'q4';
+    const cache = await caches.open('transformers-cache');
+    if (await cache.match(KOKORO_MODEL_MAIN)) return 'q4';
+    if (await cache.match(KOKORO_MODEL_Q8)) return 'q8';
+  } catch (e) {}
+  return 'q4';
+}
 // True only if the Kokoro model file is actually in the transformers Cache
 // API cache, so a reload can load it without the network.
 async function kokoroModelCached() {
@@ -3242,6 +3260,7 @@ function perView() {
   // phones always single-page. Rotation re-paginates via the resize
   // observer, so the layout follows the device automatically.
   if (settings.twoPage === false) return 1;
+  if (deviceClass() === 'phone') return 1; // v3.9.5: phones always one page
   const w = window.innerWidth, h = window.innerHeight;
   return (w >= 1024 || (w >= 820 && w > h)) ? 2 : 1;
 }
@@ -3255,6 +3274,35 @@ function pageStep() { return perView(); }
    computed from the wrap rect here (paginate calls this before measuring),
    so the ratio is exact and measurable. */
 const PAGE_RATIO = 1.5; // height = width * 1.5 (paperback 5.5x8.5in)
+/* v3.9.5: true device adaptation. A phone in "Desktop site" mode
+   reports a ~980px layout viewport, so width breakpoints alone gave
+   it the tablet/desktop UI (user screenshots 2026-12-20: all header
+   buttons, 2-column library, stretched page). Classify by the
+   PHYSICAL screen (screen.width ignores desktop-mode zoom), tag the
+   body, and compensate the layout zoom so CSS pixels match the real
+   device width — then every existing breakpoint behaves. */
+function applyDeviceClass() {
+  try {
+    const sw = Math.min(screen.width || window.innerWidth, screen.height || window.innerHeight);
+    const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    let cls = sw <= 600 ? 'phone' : (sw <= 1100 ? 'tablet' : 'desktop');
+    if (!coarse && window.innerWidth >= 1025) cls = 'desktop';
+    document.body.classList.remove('dev-phone', 'dev-tablet', 'dev-desktop');
+    document.body.classList.add('dev-' + cls);
+    const ratio = window.innerWidth / Math.max(1, sw);
+    if (coarse && ratio > 1.25) {
+      document.documentElement.style.zoom = String(1 / ratio);
+    } else {
+      document.documentElement.style.zoom = '';
+    }
+    return cls;
+  } catch (e) { return 'desktop'; }
+}
+function deviceClass() {
+  if (document.body.classList.contains('dev-phone')) return 'phone';
+  if (document.body.classList.contains('dev-tablet')) return 'tablet';
+  return 'desktop';
+}
 function applyPageLayout() {
   const wrap = $('#flipWrap');
   if (!wrap) return;
@@ -3273,9 +3321,11 @@ function applyPageLayout() {
   // band (1:1.3 to 1:1.9): tall screens get a taller page, wide short
   // screens keep a paperback shape. Still one whole page per window,
   // never scroll, paper edges and shadow unchanged.
+  // v3.9.5: book proportions (user: a real book page ~1:1.5, not a
+  // stretched sheet). Band 1.35-1.6; the page centers on the desk.
   let w = availW;
-  let h = Math.min(availH, w * 1.9);
-  if (h / w < 1.3) w = h / 1.3;
+  let h = Math.min(availH, w * 1.6);
+  if (h / w < 1.35) w = h / 1.35;
   w = Math.max(120, w); h = Math.max(180, h);
   const top = Math.max(0, (wrapH - h) / 2);
   const left0 = two ? (wrapW - (2 * w + gap)) / 2 : (wrapW - w) / 2;
@@ -4117,6 +4167,11 @@ async function ensureEnglishBuffer(myNarr) {
   const voice = neuralVoiceFor('en');
   const want = 4;
   let ready = 0;
+  const bufT0 = Date.now();
+  const bufTick = setInterval(() => {
+    if (!narrAlive(myNarr)) { clearInterval(bufTick); return; }
+    if (ready < want) setDlProgress('Preparing English voice… ' + ready + '/' + want + ' sentences ready · ' + Math.round((Date.now() - bufT0) / 1000) + 's', ready, want);
+  }, 1000);
   const jobs = [];
   for (let k = 0; k < want; k++) {
     const idx = state.sentenceIndex + k;
@@ -4132,13 +4187,14 @@ async function ensureEnglishBuffer(myNarr) {
         await synthesizeKokoro(c, voice, rate, () => !narrAlive(myNarr), false).catch(() => {});
       }
       ready++;
-      if (narrAlive(myNarr) && ready < want) setDlProgress('Preparing English voice… ' + ready + '/' + want + ' sentences ready', ready, want);
+      if (narrAlive(myNarr) && ready < want) setDlProgress('Preparing English voice… ' + ready + '/' + want + ' sentences ready · ' + Math.round((Date.now() - bufT0) / 1000) + 's', ready, want);
     })());
   }
   if (jobs.length) {
     setNeuralStatus('Preparing English voice…', 'en');
     if (!(DL.active && DL.label.indexOf('Downloading') === 0)) setDlProgress('Preparing English voice…', 0, want);
     await Promise.all(jobs);
+    clearInterval(bufTick);
     if (narrAlive(myNarr)) { setNeuralStatus(''); hideDlBar(); }
   }
 }
@@ -4371,8 +4427,19 @@ async function refreshOfflineDiag() {
     let shellCount = 0, fontCount = 0;
     if (shell) shellCount = (await (await caches.open(shell)).keys()).length;
     if (names.indexOf('fonts-v1') >= 0) fontCount = (await (await caches.open('fonts-v1')).keys()).length;
+    let voicePart = 'English voice model not downloaded yet';
+    try {
+      const tc = await caches.open('transformers-cache');
+      const q4 = await tc.match(KOKORO_MODEL_MAIN); const q8 = q4 ? null : await tc.match(KOKORO_MODEL_Q8);
+      if (q4 || q8) voicePart = 'English voice model saved';
+      const vc = await caches.open('kokoro-voices'); const vkeys = await vc.keys();
+      if (vkeys.length) voicePart += ' · voice files (' + vkeys.length + ')';
+      const cc = await caches.open('cdn-v1'); const ckeys = await cc.keys();
+      if (ckeys.length) voicePart += ' · engine modules (' + ckeys.length + ')';
+    } catch (e2) {}
     elx.textContent = 'Offline status: ' + (shell ? 'app shell cached (' + shellCount + ' files)' : 'app shell not cached yet')
       + ' · fonts ' + (fontCount ? 'cached (' + fontCount + ')' : 'not cached yet')
+      + ' · ' + voicePart
       + ' · ' + (netOnline() ? 'online' : 'offline now');
   } catch (e) { elx.textContent = 'Offline status: could not check caches'; }
 }
@@ -5527,21 +5594,47 @@ function wire() {
   // Long-press (touch & hold) on reading text adds a NOTE (Play Books Notes
   // empty state). A short tap still speaks the word (tap-to-hear).
   let lpTimer = null, lpFired = false;
+  const activePtrs = new Set();
+  const cancelLp = () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } };
   // v3.2: long-press notes work on BOTH page panels in two-page mode.
+  // v3.9.5: a second finger (pinch) cancels the long-press — pinching
+  // to zoom must never open the note composer (user, 2026-12-20).
   ['#pageContent', '#pageContent2'].forEach(sel => {
     const pcEl = $(sel);
     if (!pcEl) return;
     pcEl.addEventListener('pointerdown', ev => {
+      activePtrs.add(ev.pointerId);
+      if (activePtrs.size > 1 || !ev.isPrimary) { cancelLp(); return; }
       lpFired = false;
       lpTimer = setTimeout(() => {
+        if (activePtrs.size > 1) return;
         lpFired = true;
         // v3.6.3 (F72): the in-app composer, not a native prompt.
         showNoteComposer();
       }, 650);
     });
-    ['pointerup', 'pointermove', 'pointercancel', 'pointerleave'].forEach(t =>
-      pcEl.addEventListener(t, () => { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } }));
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t =>
+      pcEl.addEventListener(t, ev => { activePtrs.delete(ev.pointerId); cancelLp(); }));
+    pcEl.addEventListener('pointermove', cancelLp);
   });
+  // v3.9.5: pinch on the page adjusts text size (zoom feel, repaginates).
+  const fwPinch = $('#flipWrap');
+  if (fwPinch) {
+    const ptrs = new Map();
+    let pinchStart = 0, pinchBase = 0;
+    fwPinch.addEventListener('pointerdown', ev => { ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); if (ptrs.size === 2) { const a = [...ptrs.values()]; pinchStart = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); pinchBase = settings.fontSize; } });
+    fwPinch.addEventListener('pointermove', ev => {
+      if (!ptrs.has(ev.pointerId)) return;
+      ptrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (ptrs.size !== 2 || !pinchStart) return;
+      const a = [...ptrs.values()];
+      const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y);
+      const steps = Math.round((d - pinchStart) / 60);
+      const target = Math.max(1, Math.min(6, pinchBase + steps));
+      if (target !== settings.fontSize) { settings.fontSize = target; saveSettings(); applyFont(); repaginate(); }
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => fwPinch.addEventListener(t, ev => { ptrs.delete(ev.pointerId); if (ptrs.size < 2) pinchStart = 0; }));
+  }
   // Definition preview (Lighting tab): when on, selecting text shows the
   // definition automatically instead of waiting for the Define tap.
   document.addEventListener('selectionchange', () => {
@@ -5689,6 +5782,7 @@ async function init() {
   showLoad('Loading…', 15);
   // v3: app UI language follows the BROWSER (no picker, no list)
   settings.uiLang = browserUiLang();
+  applyDeviceClass();
   applyI18n();
   applyTheme();
   // v3.8: ask the browser to keep our caches/books (best-effort; prevents
@@ -5740,6 +5834,8 @@ async function init() {
   // stale-vs-stale and the banner never appears for the whole session.
   // Re-check whenever the tab becomes visible again and every 5 min.
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+  window.addEventListener('resize', () => { applyDeviceClass(); });
+  window.addEventListener('orientationchange', () => { setTimeout(applyDeviceClass, 300); });
   setInterval(checkForUpdate, 5 * 60 * 1000);
   // v3.5 (F57): if the Kokoro model is already on this device, warm it up
   // in the background NOW (worker + model + first inference), so the first
