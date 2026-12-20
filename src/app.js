@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.8.2';
+const APP_VERSION = '3.8.3';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1041,6 +1041,10 @@ async function gtPlay(slot, text, rate, token) {
   NEURAL.wordTimer = setTimeout(tick, 30);
   a.playbackRate = clamp(rate * EDGE_BASE_LIFT, 0.5, 2.6);
   try { a.preservesPitch = true; } catch (e) {}
+  // v3.8.3: record the rate ACTUALLY applied + native duration, so the
+  // timing report can prove whether speed settings reach the audio.
+  NARR_TIMING.lastRate = a.playbackRate;
+  NARR_TIMING.nativeMs += dur * 1000;
   try {
     // v3.2: play() can pend FOREVER on an element with no data (or reject
     // under autoplay policy). v3.1 awaited it with no timeout, so the whole
@@ -3472,12 +3476,12 @@ function pauseAfterSentence() {
 function narrAlive(myNarr) { return state.playing && myNarr === NEURAL.narrationToken; }
 /* v3.8.2: narration timing the user can see — how much of a chapter
    was voice vs waiting gaps. Shown in Settings after a chapter ends. */
-const NARR_TIMING = { audioMs: 0, gapMs: 0, sentences: 0, chapter: -1 };
-function narrTimingReset(ch) { NARR_TIMING.audioMs = 0; NARR_TIMING.gapMs = 0; NARR_TIMING.sentences = 0; NARR_TIMING.chapter = ch; }
+const NARR_TIMING = { audioMs: 0, gapMs: 0, sentences: 0, chapter: -1, lastRate: 0, nativeMs: 0 };
+function narrTimingReset(ch) { NARR_TIMING.audioMs = 0; NARR_TIMING.gapMs = 0; NARR_TIMING.sentences = 0; NARR_TIMING.chapter = ch; NARR_TIMING.lastRate = 0; NARR_TIMING.nativeMs = 0; }
 function narrTimingReport() {
   const elx = $('#narrTiming');
   const total = (NARR_TIMING.audioMs + NARR_TIMING.gapMs) / 1000;
-  const txt = 'Last chapter timing: ' + total.toFixed(1) + 's total · ' + (NARR_TIMING.audioMs / 1000).toFixed(1) + 's voice · ' + (NARR_TIMING.gapMs / 1000).toFixed(1) + 's gaps · ' + NARR_TIMING.sentences + ' sentences';
+  const txt = 'Last chapter timing: ' + total.toFixed(1) + 's total · ' + (NARR_TIMING.audioMs / 1000).toFixed(1) + 's voice · ' + (NARR_TIMING.gapMs / 1000).toFixed(1) + 's gaps · ' + NARR_TIMING.sentences + ' sentences · speed ' + state.speed + '× · applied rate ' + (NARR_TIMING.lastRate ? NARR_TIMING.lastRate.toFixed(2) : '—') + ' · native ' + (NARR_TIMING.nativeMs / 1000).toFixed(1) + 's';
   if (elx) elx.textContent = txt;
   window.__narrTiming = txt;
 }
