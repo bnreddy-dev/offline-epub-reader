@@ -366,9 +366,9 @@
         </select>
       </label>
       <label class="set-row"><span data-i18n="edgeVoice">Telugu/Hindi voice</span>
-        <select id="setEdgeVoice" aria-label="Telugu/Hindi voice">
-          <option value="female" data-i18n="voiceFemale">Female voice</option>
-          <option value="male" data-i18n="voiceMale">Male voice</option>
+        <select id="setTehiVoice" aria-label="Telugu/Hindi voice">
+          <option value="device">Device voice if available</option>
+          <option value="google">Google voice (online)</option>
         </select>
       </label>
       <label class="set-row"><span data-i18n="genre">Genre</span>
@@ -402,12 +402,13 @@
       <div class="set-row">
         <span>English voice</span>
         <select id="setEnVoice" aria-label="English voice">
-          <option value="natural">Natural (on-device)</option>
+          <option value="device">Device voice (instant, no download)</option>
+          <option value="natural">Natural AI voice (downloads once)</option>
           <option value="google">Fast (Google, online)</option>
         </select>
       </div>
-      <div class="set-note" id="kokoroNote">Voices in your browser — Kokoro for English, Microsoft Edge neural voices for Telugu and Hindi (Google voice as backup). No device voice or install is needed.</div>
-      <div class="set-note" id="appVersion">Version 3.9.9</div>
+      <div class="set-note" id="kokoroNote">Your phone's own voice reads instantly — no download, works offline. Natural AI voice and Google voice are options above.</div>
+      <div class="set-note" id="appVersion">Version 3.10.0</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>

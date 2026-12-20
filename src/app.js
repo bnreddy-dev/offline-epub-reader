@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.9.9';
+const APP_VERSION = '3.10.0';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -73,7 +73,7 @@ const SETTINGS_KEY = 'epubreader.settings.v1';
    chapter open), defPreview (auto-show definition on selection),
    offlineDict (offline dictionary on/off), brightness (30–100),
    brightnessOn, nightLight. */
-const defaults = { theme: 'book', direction: 'horizontal', font: 'serif', fontSize: 3, lineSpacing: 2, uiLang: 'en', moodFollow: true, sleepDefault: 0, largeText: false, highContrast: false, align: 'default', page3d: true, volumeKeys: false, autoReadAloud: false, defPreview: true, offlineDict: true, brightness: 100, brightnessOn: false, nightLight: false, twoPage: true, edgeVoice: 'female', enVoice: 'natural' };
+const defaults = { theme: 'book', direction: 'horizontal', font: 'serif', fontSize: 3, lineSpacing: 2, uiLang: 'en', moodFollow: true, sleepDefault: 0, largeText: false, highContrast: false, align: 'default', page3d: true, volumeKeys: false, autoReadAloud: false, defPreview: true, offlineDict: true, brightness: 100, brightnessOn: false, nightLight: false, twoPage: true, edgeVoice: 'female', enVoice: 'device', tehiVoice: 'device' };
 let settings = Object.assign({}, defaults);
 try { const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); settings = Object.assign({}, defaults, s); } catch (e) {}
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
@@ -1706,27 +1706,78 @@ async function synthesizeGoogle(clean, lang, opts) {
   const duration = parts.reduce((a, p) => a + p.duration, 0);
   return { format: 'gt', parts, duration };
 }
+/* v3.10.0 (user's call, 2026-12-20): the phone/browser's own voice
+   is the default reader — instant, no download, no synthesis
+   workers, no lag. The heavy on-device AI voice (Kokoro) stays as
+   an option in Settings. Telugu/Hindi use the device voice when
+   the phone has one, else the Google pipeline. */
+let DEVICE_VOICES = [];
+function refreshDeviceVoices() {
+  try { DEVICE_VOICES = (window.speechSynthesis && speechSynthesis.getVoices()) || []; } catch (e) { DEVICE_VOICES = []; }
+  return DEVICE_VOICES;
+}
+function deviceVoiceFor(lang) {
+  if (!window.speechSynthesis) return null;
+  if (!DEVICE_VOICES.length) refreshDeviceVoices();
+  const code = langCode(lang);
+  const matches = DEVICE_VOICES.filter(v => v.lang && v.lang.toLowerCase().indexOf(code) === 0);
+  if (!matches.length) return null;
+  return matches.find(v => v.localService) || matches.find(v => v.default) || matches[0];
+}
+function deviceChunks(text) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const chunks = []; let cur = '';
+  for (const w of words) {
+    if ((cur + ' ' + w).trim().length > 180 && cur) { chunks.push(cur); cur = w; }
+    else cur = (cur + ' ' + w).trim();
+  }
+  if (cur) chunks.push(cur);
+  return chunks.length ? chunks : [String(text || '')];
+}
+function devicePlayPart(text, voice, rate, token) {
+  return new Promise((resolve) => {
+    if (!window.speechSynthesis) { resolve(false); return; }
+    const words = String(text || '').split(/\s+/).filter(Boolean);
+    const starts = []; let acc = 0;
+    for (const w of words) { starts.push(acc); acc += w.length + 1; }
+    const u = new SpeechSynthesisUtterance(text);
+    if (voice) { u.voice = voice; u.lang = voice.lang; }
+    u.rate = clamp(rate || 1, 0.5, 2.5);
+    u.pitch = 1;
+    let done = false;
+    const keepAlive = setInterval(() => {
+      if (token !== NEURAL.playToken) { clearInterval(keepAlive); return; }
+      try { if (speechSynthesis.speaking && !speechSynthesis.paused) speechSynthesis.resume(); } catch (e) {}
+    }, 10000);
+    const finish = (ok) => { if (done) return; done = true; clearInterval(keepAlive); resolve(ok); };
+    u.onboundary = (e) => {
+      if (token !== NEURAL.playToken || e.charIndex == null) return;
+      let idx = 0;
+      for (let i = 0; i < starts.length; i++) { if (e.charIndex >= starts[i]) idx = i; else break; }
+      markWordByIndex(idx);
+    };
+    u.onend = () => finish(true);
+    u.onerror = () => finish(false);
+    try { speechSynthesis.speak(u); } catch (e) { finish(false); }
+  });
+}
 async function synthesizeNeural(text, lang, opts) {
   opts = opts || {};
   const clean = sanitizeForSpeech(text, lang);
   if (!hasSpeakable(clean)) return { empty: true };
   if (langCode(lang) === 'te' || langCode(lang) === 'hi') {
-    // v3.7: Microsoft Edge neural voices first (Shruti/Mohan, Swara/
-    // Madhur) — far more natural than the Google Translate voice. Any
-    // Edge failure (offline, blocked handshake, protocol change) falls
-    // through to the proven Google pipeline below, unchanged.
-    try {
-      const clip = await synthesizeEdgeSentence(clean, lang, opts);
-      window.__edgeTtsLastResult = 'edge';
-      return clip;
-    } catch (e) {
-      if (opts.cancelled && opts.cancelled()) throw e;
-      window.__edgeTtsLastResult = 'google-fallback';
-      edgeDownUntil = Date.now() + 5 * 60 * 1000;
-      if (!edgeFallbackToastShown) { edgeFallbackToastShown = true; toast('Edge voice unavailable — Google voice in use'); }
-      console.warn('Edge TTS unavailable — using the Google voice for this sentence:', e && e.message ? e.message : e);
+    // v3.10.0: the phone's own Telugu/Hindi voice first (instant,
+    // offline, no download); Google pipeline when the phone has none.
+    if (settings.tehiVoice !== 'google') {
+      const dv = deviceVoiceFor(lang);
+      if (dv) return { format: 'device', text: clean, voice: dv, duration: Math.max(1, clean.length / 14) };
     }
     return synthesizeGoogle(clean, lang, opts);
+  }
+  if (langCode(lang) === 'en' && settings.enVoice === 'device') {
+    const dv = deviceVoiceFor(lang);
+    if (dv) return { format: 'device', text: clean, voice: dv, duration: Math.max(1, clean.length / 15) };
+    return synthesizeGoogle(clean, lang, opts); // no English device voice: Google, still instant
   }
   // v3.9.4: Fast English voice (Google, online) for devices too slow
   // for on-device synthesis — same gap-free GT pipeline as Telugu.
@@ -1754,6 +1805,14 @@ async function playClip(clip, lang, opts) {
   opts = opts || {};
   const token = ++NEURAL.playToken;
   const rate = opts.rate || 1;
+  if (clip.format === 'device') {
+    for (const part of deviceChunks(clip.text)) {
+      if (token !== NEURAL.playToken) return false;
+      const ok = await devicePlayPart(part, clip.voice, rate, token);
+      if (!ok) return false;
+    }
+    return true;
+  }
   if (clip.format === 'edge') {
     if (!edgeToastShown) { edgeToastShown = true; toast('Edge neural voice active'); }
     for (const part of clip.parts) {
@@ -1907,6 +1966,7 @@ function stopNeural() {
   gtReleaseAll();
   const a = NEURAL.audioEl;
   if (a) { try { a.pause(); } catch (e) {} a.removeAttribute('src'); try { a.load(); } catch (e) {} }
+  try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
 }
 /* Highlight the word at (0-based) index inside the currently speaking
    sentence. v3: the WHOLE word gets the bounce — the word is one intact
@@ -2556,6 +2616,16 @@ async function prepareVoiceForBook() {
   const myToken = ++VOICE_PREP.token;
   VOICE_PREP.lang = lang;
   VOICE_PREP.running = true;
+  // v3.10.0: device voice needs no preparation at all.
+  if ((lang === 'en' && settings.enVoice === 'device') || ((lang === 'te' || lang === 'hi') && settings.tehiVoice !== 'google' && deviceVoiceFor(lang))) {
+    saveLangDlState(Object.assign({}, langDlState(), { [lang]: 'downloaded' }));
+    VOICE_PREP.warmedChapters = new Set();
+    for (let ci = 0; ci < state.chapters.length; ci++) VOICE_PREP.warmedChapters.add(ci);
+    renderLangList(); updateCacheInfo();
+    toast('Voice ready');
+    VOICE_PREP.running = false;
+    return;
+  }
   // v3.4 (fix A): a new voice-prep run starts fresh — hide any bar left by
   // a previous run. The old bar's hide timeout is token-gated, so a new run
   // (new token) invalidates it and the old bar would stay stuck visible
@@ -4181,7 +4251,7 @@ async function ensureEnglishBuffer(myNarr) {
   // BEFORE audio starts (with honest progress), so playback does not
   // stall mid-chapter. Fast devices hit the cache and start at once.
   const lang = state.meta ? state.meta.language : 'en';
-  if (langCode(lang) !== 'en' || settings.enVoice === 'google') return;
+  if (langCode(lang) !== 'en' || settings.enVoice === 'google' || settings.enVoice === 'device') return;
   const voice = neuralVoiceFor('en');
   // v3.9.9: playback starts as soon as the FIRST sentence is ready;
   // the rest keep preparing in the background. Waiting for all four
@@ -5407,7 +5477,8 @@ function wire() {
   $('#setMoodFollow').addEventListener('change', ev => { settings.moodFollow = ev.target.checked; saveSettings(); setMood(state.mood); });
   $('#setSleepDefault').addEventListener('change', ev => { settings.sleepDefault = parseInt(ev.target.value, 10) || 0; saveSettings(); });
   const sev = $('#setEdgeVoice'); if (sev) sev.addEventListener('change', ev => { settings.edgeVoice = ev.target.value === 'male' ? 'male' : 'female'; saveSettings(); });
-  const sen = $('#setEnVoice'); if (sen) sen.addEventListener('change', ev => { settings.enVoice = ev.target.value === 'google' ? 'google' : 'natural'; saveSettings(); cancelPrefetch(); if (state.meta && langCode(state.meta.language) === 'en') prepareVoiceForBook().catch(() => {}); });
+  const sen = $('#setEnVoice'); if (sen) sen.addEventListener('change', ev => { settings.enVoice = ev.target.value; saveSettings(); cancelPrefetch(); if (state.meta && langCode(state.meta.language) === 'en') prepareVoiceForBook().catch(() => {}); });
+  const stv = $('#setTehiVoice'); if (stv) stv.addEventListener('change', ev => { settings.tehiVoice = ev.target.value; saveSettings(); cancelPrefetch(); if (state.meta && (langCode(state.meta.language) === 'te' || langCode(state.meta.language) === 'hi')) prepareVoiceForBook().catch(() => {}); });
   $('#setLargeText').addEventListener('change', ev => { settings.largeText = ev.target.checked; saveSettings(); applyFont(); });
   $('#setHighContrast').addEventListener('change', ev => { settings.highContrast = ev.target.checked; saveSettings(); applyFont(); });
   document.addEventListener('keydown', ev => {
@@ -5896,7 +5967,8 @@ async function init() {
   refreshGenreDisplay();
   const ss = $('#setSleepDefault'); if (ss) ss.value = String(settings.sleepDefault || 0);
   const sev2 = $('#setEdgeVoice'); if (sev2) sev2.value = settings.edgeVoice === 'male' ? 'male' : 'female';
-  const sen2 = $('#setEnVoice'); if (sen2) sen2.value = settings.enVoice === 'google' ? 'google' : 'natural';
+  const sen2 = $('#setEnVoice'); if (sen2) sen2.value = settings.enVoice || 'device';
+  const ste2 = $('#setTehiVoice'); if (ste2) ste2.value = settings.tehiVoice === 'google' ? 'google' : 'device';
   const bcu = $('#btnCheckUpdate'); if (bcu) bcu.onclick = () => { const ud = $('#updateDiag'); if (ud) ud.textContent = 'Checking…'; checkForUpdate().then(() => { const u2 = $('#updateDiag'); if (u2 && u2.textContent === 'Checking…') u2.textContent = 'Latest version: ' + APP_VERSION + ' (you are up to date)'; }); };
   const bhr = $('#btnHardRefresh'); if (bhr) bhr.onclick = () => { hardRefresh(); };
   const bcc = $('#btnClearCache');
@@ -5938,6 +6010,15 @@ async function init() {
   const initToken = loadToken;
   setTimeout(() => { if (loadToken === initToken) hideLoad(); }, 450); // keep the loading state visible long enough to see
   registerServiceWorker();
+  try {
+    if (!localStorage.getItem('epubreader.voiceSimplified')) {
+      localStorage.setItem('epubreader.voiceSimplified', '1');
+      if (settings.enVoice === 'natural') { settings.enVoice = 'device'; saveSettings(); }
+      setTimeout(() => toast('Voice simplified: your phone voice now reads instantly — no download. Natural AI voice is in Settings if you want it.'), 1500);
+    }
+  } catch (e) {}
+  refreshDeviceVoices();
+  try { if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => refreshDeviceVoices(); } catch (e) {}
   window.addEventListener('error', (ev) => {
     try {
       const ad = $('#appDiag');
