@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.3';
+const APP_VERSION = '3.10.4';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1773,22 +1773,12 @@ async function synthesizeNeural(text, lang, opts) {
   opts = opts || {};
   const clean = sanitizeForSpeech(text, lang);
   if (!hasSpeakable(clean)) return { empty: true };
-  if (langCode(lang) === 'te' || langCode(lang) === 'hi') {
-    // v3.10.0: the phone's own Telugu/Hindi voice first (instant,
-    // offline, no download); Google pipeline when the phone has none.
-    if (settings.tehiVoice !== 'google') {
-      const dv = deviceVoiceFor(lang);
-      if (dv) return { format: 'device', text: clean, voice: dv, duration: Math.max(1, clean.length / 14) };
-    }
-    return synthesizeGoogle(clean, lang, opts);
-  }
-  if (langCode(lang) === 'en' && settings.enVoice === 'device') {
-    const dvIn = deviceVoiceFor(lang, true);
-    if (dvIn) return { format: 'device', text: clean, voice: dvIn, duration: Math.max(1, clean.length / 15) };
-    if (navigator.onLine) return synthesizeGoogle(clean, lang, opts); // Indian Google voice next
+  // v3.10.4 (user, 2026-12-20): device voice ONLY — no online
+  // servers of any kind. Indian device voices preferred.
+  {
     const dv = deviceVoiceFor(lang);
     if (dv) return { format: 'device', text: clean, voice: dv, duration: Math.max(1, clean.length / 15) };
-    return synthesizeGoogle(clean, lang, opts);
+    throw new Error('no-device-voice');
   }
   // v3.9.4: Fast English voice (Google, online) for devices too slow
   // for on-device synthesis — same gap-free GT pipeline as Telugu.
@@ -2627,8 +2617,9 @@ async function prepareVoiceForBook() {
   const myToken = ++VOICE_PREP.token;
   VOICE_PREP.lang = lang;
   VOICE_PREP.running = true;
-  // v3.10.0: device voice needs no preparation at all.
-  if ((lang === 'en' && settings.enVoice === 'device') || ((lang === 'te' || lang === 'hi') && settings.tehiVoice !== 'google' && deviceVoiceFor(lang))) {
+  // v3.10.4: device voice only — ready instantly when the phone has
+  // a voice for this language; honest guidance when it does not.
+  if (deviceVoiceFor(lang)) {
     saveLangDlState(Object.assign({}, langDlState(), { [lang]: 'downloaded' }));
     VOICE_PREP.warmedChapters = new Set();
     for (let ci = 0; ci < state.chapters.length; ci++) VOICE_PREP.warmedChapters.add(ci);
@@ -2637,6 +2628,9 @@ async function prepareVoiceForBook() {
     VOICE_PREP.running = false;
     return;
   }
+  VOICE_PREP.running = false;
+  toast('No ' + langDisplayName(lang) + ' voice on this phone yet. Phone Settings → Accessibility → Text-to-speech → install the ' + langDisplayName(lang) + ' voice once, then reopen the book.');
+  return;
   // v3.4 (fix A): a new voice-prep run starts fresh — hide any bar left by
   // a previous run. The old bar's hide timeout is token-gated, so a new run
   // (new token) invalidates it and the old bar would stay stuck visible
@@ -4104,6 +4098,11 @@ async function speakCurrent() {
       // Retry the SAME sentence; if the device is simply slow, wait
       // honestly and resume on the same sentence — never skip it
       // silently (live test: highlight crept past unspoken sentences).
+      if (e && e.message === 'no-device-voice') {
+        pauseNarration();
+        toast('No ' + langDisplayName(lang) + ' voice on this phone yet. Phone Settings → Accessibility → Text-to-speech → install the ' + langDisplayName(lang) + ' voice once, then press play.');
+        return;
+      }
       NEURAL.slowRetries = (NEURAL.slowRetries || 0) + 1;
       if (NEURAL.slowRetries <= 3) {
         setNeuralStatus('Preparing English voice…', langCode(lang));
@@ -4113,9 +4112,8 @@ async function speakCurrent() {
       }
       NEURAL.slowRetries = 0;
       state.speaking = false;
-      if (!NEURAL.slowTipShown && langCode(lang) === 'en' && settings.enVoice !== 'google') {
+      if (!NEURAL.slowTipShown && langCode(lang) === 'en') {
         NEURAL.slowTipShown = true;
-        toast('This device prepares the natural voice slowly. Settings → English voice → Fast (Google) plays without gaps.');
       }
       setNeuralStatus('Voice is taking long on this device — preparing…', langCode(lang));
       toast('Voice is taking long on this device — it will start by itself when ready.');
