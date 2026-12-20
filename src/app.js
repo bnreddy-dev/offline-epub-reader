@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.9.3';
+const APP_VERSION = '3.9.4';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -73,7 +73,7 @@ const SETTINGS_KEY = 'epubreader.settings.v1';
    chapter open), defPreview (auto-show definition on selection),
    offlineDict (offline dictionary on/off), brightness (30–100),
    brightnessOn, nightLight. */
-const defaults = { theme: 'book', direction: 'horizontal', font: 'serif', fontSize: 3, lineSpacing: 2, uiLang: 'en', moodFollow: true, sleepDefault: 0, largeText: false, highContrast: false, align: 'default', page3d: true, volumeKeys: false, autoReadAloud: false, defPreview: true, offlineDict: true, brightness: 100, brightnessOn: false, nightLight: false, twoPage: true, edgeVoice: 'female' };
+const defaults = { theme: 'book', direction: 'horizontal', font: 'serif', fontSize: 3, lineSpacing: 2, uiLang: 'en', moodFollow: true, sleepDefault: 0, largeText: false, highContrast: false, align: 'default', page3d: true, volumeKeys: false, autoReadAloud: false, defPreview: true, offlineDict: true, brightness: 100, brightnessOn: false, nightLight: false, twoPage: true, edgeVoice: 'female', enVoice: 'natural' };
 let settings = Object.assign({}, defaults);
 try { const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); settings = Object.assign({}, defaults, s); } catch (e) {}
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
@@ -668,7 +668,7 @@ self.onmessage = async function (e) {
         }
       }
       var loadOpts = {
-        dtype: 'q8', device: dev,
+        dtype: d.dtype || 'q4', device: dev,
         // v3.6.2 (F58): forward file + normalized progress (0-1) AND
         // loaded/total. The old code posted only {loaded,total} while the
         // main thread read d.progress/d.file — the bar never moved from 0%
@@ -677,7 +677,12 @@ self.onmessage = async function (e) {
         progress_callback: function (p) { try { var prog = 0; if (typeof p.progress === 'number') prog = p.progress > 1 ? p.progress / 100 : p.progress; else if (p.total) prog = (p.loaded || 0) / p.total; self.postMessage({ type: 'progress', file: p.file || '', progress: prog, loaded: p.loaded || 0, total: p.total || 0 }); } catch (err) {} }
       };
       try { model = await mod.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', loadOpts); }
-      catch (e1) { if (dev !== 'wasm') { loadOpts.device = 'wasm'; dev = 'wasm'; model = await mod.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', loadOpts); } else throw e1; }
+      catch (e1) {
+        if (dev !== 'wasm') { loadOpts.device = 'wasm'; dev = 'wasm'; model = await mod.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', loadOpts); }
+        else if (loadOpts.dtype !== 'q8') { loadOpts.dtype = 'q8'; model = await mod.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', loadOpts); }
+        else throw e1;
+      }
+      try { if (mod.env && mod.env.backends && mod.env.backends.onnx && mod.env.backends.onnx.wasm) mod.env.backends.onnx.wasm.numThreads = Math.min(4, (navigator.hardwareConcurrency || 1)); } catch (eT) {}
       self.postMessage({ type: 'loaded', id: d.id, device: dev });
     } else if (d.type === 'synth') {
       // v3.9.2: priority queue — the sentence being played jumps
@@ -833,10 +838,10 @@ async function ensureKokoro(progressCb) {
       const stall = new Promise((_, rej) => { stallReject = rej; });
       let stallTimer = setTimeout(() => stallReject(new Error('webgpu load stalled')), 45000);
       const cb = (p) => { clearTimeout(stallTimer); stallTimer = setTimeout(() => stallReject(new Error('webgpu load stalled')), 45000); if (progressCb) progressCb(p); };
-      tts = await Promise.race([KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: 'q8', device, progress_callback: cb }), stall]);
+      tts = await Promise.race([KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: 'q4', device, progress_callback: cb }), stall]);
       clearTimeout(stallTimer);
     } catch (e1) {
-      if (device !== 'wasm') { device = 'wasm'; tts = await KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: 'q8', device, progress_callback: progressCb || null }); }
+      if (device !== 'wasm') { device = 'wasm'; tts = await KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: 'q4', device, progress_callback: progressCb || null }); }
       else throw e1;
     }
     NEURAL.kokoroDevice = device; updateKokoroDiag();
@@ -1164,7 +1169,8 @@ async function warmEnglishBook(token) {
    smooth. A Service Worker (sw.js) caches the audio so repeat listens work
    offline; if the worker is not active the audio still plays direct. */
 function googleTtsUrl(text, lang) {
-  const params = new URLSearchParams({ ie: 'UTF-8', tl: langCode(lang) === 'hi' ? 'hi' : 'te', client: 'tw-ob', total: '1', idx: '0', textlen: String(text.length), q: text });
+  const lc = langCode(lang);
+  const params = new URLSearchParams({ ie: 'UTF-8', tl: lc === 'hi' ? 'hi' : (lc === 'en' ? 'en' : 'te'), client: 'tw-ob', total: '1', idx: '0', textlen: String(text.length), q: text });
   return 'https://translate.google.com/translate_tts?' + params.toString();
 }
 function gtEstimateSec(text) {
@@ -1678,6 +1684,21 @@ async function edgePlayPart(part, rate, token) {
    - Kokoro: {format:'pcm', samples, sampleRate, duration}
    - Edge:   {format:'edge', parts:[{blob, text, words, duration}]}
    - Google: {format:'gt', slot, text, duration} (slot = pooled <audio>) */
+async function synthesizeGoogle(clean, lang, opts) {
+  // Google Translate voice pipeline (te/hi, and English in Fast mode).
+  // One audio element per chunk; chunks play back to back. v3.8.5:
+  // key by the sentence this clip is FOR. v3.9.0: buffer chunks in
+  // PARALLEL.
+  const chunks = chunkForSpeech(clean, GT_CHUNK_CHARS);
+  const parts = chunks.map((c, i) => {
+    const key = gtSentenceKey(opts.keyChapter != null ? opts.keyChapter : state.currentChapter, opts.keyIdx != null ? opts.keyIdx : state.sentenceIndex) + '::c' + i;
+    return { slot: gtAudioFor(key, googleTtsUrl(c, lang)), text: c, duration: gtEstimateSec(c) };
+  });
+  await Promise.all(parts.map(part => gtPrepare(part.slot.key, part.text, lang).catch(() => false)));
+  if (opts.cancelled && opts.cancelled()) throw new Error('cancelled');
+  const duration = parts.reduce((a, p) => a + p.duration, 0);
+  return { format: 'gt', parts, duration };
+}
 async function synthesizeNeural(text, lang, opts) {
   opts = opts || {};
   const clean = sanitizeForSpeech(text, lang);
@@ -1698,24 +1719,12 @@ async function synthesizeNeural(text, lang, opts) {
       if (!edgeFallbackToastShown) { edgeFallbackToastShown = true; toast('Edge voice unavailable — Google voice in use'); }
       console.warn('Edge TTS unavailable — using the Google voice for this sentence:', e && e.message ? e.message : e);
     }
-    // v3.3 (F32): Google voice for Telugu AND Hindi. Kokoro cannot speak
-    // Hindi — kokoro-js 1.2.1's voice list has 28 voices and zero Hindi
-    // (no hf_alpha/hf_beta), and its phonemizer is English-only, so every
-    // Hindi synth threw 'Voice "hf_alpha" not found'. Google Hindi is a
-    // natural voice on the same proven audio-element pipeline as Telugu.
-    // (One audio element per chunk; chunks play back to back.)
-    const chunks = chunkForSpeech(clean, GT_CHUNK_CHARS);
-    // v3.8.5: key by the sentence this clip is FOR (see git history —
-    // keying by the current index made prefetch clobber the playing
-    // sentence's slot). v3.9.0: buffer all chunks in PARALLEL.
-    const parts = chunks.map((c, i) => {
-      const key = gtSentenceKey(opts.keyChapter != null ? opts.keyChapter : state.currentChapter, opts.keyIdx != null ? opts.keyIdx : state.sentenceIndex) + '::c' + i;
-      return { slot: gtAudioFor(key, googleTtsUrl(c, lang)), text: c, duration: gtEstimateSec(c) };
-    });
-    await Promise.all(parts.map(part => gtPrepare(part.slot.key, part.text, lang).catch(() => false)));
-    if (opts.cancelled && opts.cancelled()) throw new Error('cancelled');
-    const duration = parts.reduce((a, p) => a + p.duration, 0);
-    return { format: 'gt', parts, duration };
+    return synthesizeGoogle(clean, lang, opts);
+  }
+  // v3.9.4: Fast English voice (Google, online) for devices too slow
+  // for on-device synthesis — same gap-free GT pipeline as Telugu.
+  if (langCode(lang) === 'en' && settings.enVoice === 'google') {
+    return synthesizeGoogle(clean, lang, opts);
   }
   // Kokoro (English/Hindi)
   const voice = neuralVoiceFor(lang);
@@ -2547,7 +2556,7 @@ async function prepareVoiceForBook() {
   // the bar again itself if it actually has something to download.
   hideDlBar();
   try {
-    if (lang === 'te' || lang === 'hi') {
+    if (lang === 'te' || lang === 'hi' || (lang === 'en' && settings.enVoice === 'google')) {
       // v3.3 (F32): Google voice for Telugu AND Hindi.
       // v3.4 (fix A): if the voice is already downloaded, warm the chapter
       // QUIETLY (no bar). The old code always passed showBar=true, so every
@@ -2951,8 +2960,9 @@ async function precacheKokoroVoice(voiceId) {
 // voices/af_bella.bin, 522,240 bytes). The cache key transformers.js uses
 // is the full resolve URL, so the check below uses the same URL.
 const KOKORO_MODEL_BASE = 'https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX/resolve/main/';
-const KOKORO_MODEL_FILES = ['config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/model_quantized.onnx'];
-const KOKORO_MODEL_MAIN = KOKORO_MODEL_BASE + 'onnx/model_quantized.onnx';
+const KOKORO_MODEL_FILES = ['config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/model_q4.onnx'];
+const KOKORO_MODEL_MAIN = KOKORO_MODEL_BASE + 'onnx/model_q4.onnx';
+const KOKORO_MODEL_Q8 = KOKORO_MODEL_BASE + 'onnx/model_quantized.onnx';
 // True only if the Kokoro model file is actually in the transformers Cache
 // API cache, so a reload can load it without the network.
 async function kokoroModelCached() {
@@ -2960,7 +2970,8 @@ async function kokoroModelCached() {
     if (!window.caches) return false;
     const cache = await caches.open('transformers-cache');
     const hit = await cache.match(KOKORO_MODEL_MAIN);
-    return !!hit;
+    if (hit) return true;
+    return !!(await cache.match(KOKORO_MODEL_Q8));
   } catch (e) { return false; }
 }
 // True only if the Kokoro voice file is in the kokoro-voices cache.
@@ -3957,6 +3968,10 @@ async function speakCurrent() {
       }
       NEURAL.slowRetries = 0;
       state.speaking = false;
+      if (!NEURAL.slowTipShown && langCode(lang) === 'en' && settings.enVoice !== 'google') {
+        NEURAL.slowTipShown = true;
+        toast('This device prepares the natural voice slowly. Settings → English voice → Fast (Google) plays without gaps.');
+      }
       setNeuralStatus('Voice is taking long on this device — preparing…', langCode(lang));
       toast('Voice is taking long on this device — it will start by itself when ready.');
       const retrySentence = state.sentenceIndex, retryChapter = state.currentChapter;
@@ -4098,7 +4113,7 @@ async function ensureEnglishBuffer(myNarr) {
   // BEFORE audio starts (with honest progress), so playback does not
   // stall mid-chapter. Fast devices hit the cache and start at once.
   const lang = state.meta ? state.meta.language : 'en';
-  if (langCode(lang) !== 'en') return;
+  if (langCode(lang) !== 'en' || settings.enVoice === 'google') return;
   const voice = neuralVoiceFor('en');
   const want = 4;
   let ready = 0;
@@ -5284,6 +5299,7 @@ function wire() {
   $('#setMoodFollow').addEventListener('change', ev => { settings.moodFollow = ev.target.checked; saveSettings(); setMood(state.mood); });
   $('#setSleepDefault').addEventListener('change', ev => { settings.sleepDefault = parseInt(ev.target.value, 10) || 0; saveSettings(); });
   const sev = $('#setEdgeVoice'); if (sev) sev.addEventListener('change', ev => { settings.edgeVoice = ev.target.value === 'male' ? 'male' : 'female'; saveSettings(); });
+  const sen = $('#setEnVoice'); if (sen) sen.addEventListener('change', ev => { settings.enVoice = ev.target.value === 'google' ? 'google' : 'natural'; saveSettings(); cancelPrefetch(); if (state.meta && langCode(state.meta.language) === 'en') prepareVoiceForBook().catch(() => {}); });
   $('#setLargeText').addEventListener('change', ev => { settings.largeText = ev.target.checked; saveSettings(); applyFont(); });
   $('#setHighContrast').addEventListener('change', ev => { settings.highContrast = ev.target.checked; saveSettings(); applyFont(); });
   document.addEventListener('keydown', ev => {
@@ -5685,6 +5701,7 @@ async function init() {
   refreshGenreDisplay();
   const ss = $('#setSleepDefault'); if (ss) ss.value = String(settings.sleepDefault || 0);
   const sev2 = $('#setEdgeVoice'); if (sev2) sev2.value = settings.edgeVoice === 'male' ? 'male' : 'female';
+  const sen2 = $('#setEnVoice'); if (sen2) sen2.value = settings.enVoice === 'google' ? 'google' : 'natural';
   edgeDiag(window.__edgeTtsDiag || 'Edge status: not tried yet this session');
   const sm = $('#setMoodFollow'); if (sm) sm.checked = !!settings.moodFollow;
   const sl = $('#setLargeText'); if (sl) sl.checked = !!settings.largeText;
