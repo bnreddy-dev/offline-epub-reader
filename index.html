@@ -873,7 +873,7 @@ body.focus-mode .focus-exit-btn { display: inline-flex; }
       <div class="set-note" id="offlineDiag">Offline status: checking…</div>
       <div class="set-note" id="narrTiming">Last chapter timing: —</div>
       <div class="set-note" id="kokoroNote">Voices in your browser — Kokoro for English, Microsoft Edge neural voices for Telugu and Hindi (Google voice as backup). No device voice or install is needed.</div>
-      <div class="set-note" id="appVersion">Version 3.8.4</div>
+      <div class="set-note" id="appVersion">Version 3.8.5</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1021,7 +1021,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.8.4';
+const APP_VERSION = '3.8.5';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -2410,7 +2410,13 @@ async function synthesizeNeural(text, lang, opts) {
     const parts = [];
     for (let i = 0; i < chunks.length; i++) {
       if (opts.cancelled && opts.cancelled()) throw new Error('cancelled');
-      const key = gtSentenceKey(state.currentChapter, state.sentenceIndex) + '::c' + i;
+      // v3.8.5: key by the sentence this clip is FOR. Prefetch
+      // synthesizes future sentences while state.sentenceIndex still
+      // points at the current one — keying by the current index made
+      // prefetch clobber the playing sentence's audio slot and reload
+      // it, adding ~1.7s of dead time per sentence (measured live:
+      // voice 21.3s at applied rate 1.76 on 19.6s native audio).
+      const key = gtSentenceKey(opts.keyChapter != null ? opts.keyChapter : state.currentChapter, opts.keyIdx != null ? opts.keyIdx : state.sentenceIndex) + '::c' + i;
       const slot = gtAudioFor(key, googleTtsUrl(chunks[i], lang));
       parts.push({ slot, text: chunks[i], duration: gtEstimateSec(chunks[i]) });
       // buffer this chunk now (the narration loop waits for it below)
@@ -2459,7 +2465,9 @@ async function playClip(clip, lang, opts) {
     for (const part of clip.parts) {
       if (token !== NEURAL.playToken) return false;
       // make sure this chunk is buffered before playing it
+      const tPrep = performance.now();
       const ready = await gtPrepare(part.slot.key, part.text, lang);
+      NARR_TIMING.prepareMs += performance.now() - tPrep;
       if (!ready) { allOk = false; break; }
       if (token !== NEURAL.playToken) return false;
       const ok = await gtPlay(part.slot, part.text, rate, token);
@@ -2566,7 +2574,7 @@ async function prefetchFrom(startIdx) {
       if (NEURAL.prefetch.has(key)) continue;
       const cancelled = () => myToken !== NEURAL.prefetchToken || chapter !== state.currentChapter;
       try {
-        const p = synthesizeNeural(s.text, lang, { rate, cancelled });
+        const p = synthesizeNeural(s.text, lang, { rate, cancelled, keyIdx: idx, keyChapter: chapter });
         NEURAL.prefetch.set(key, p);
         const res = await p;
         if (cancelled() || !state.playing) { NEURAL.prefetch.delete(key); return; }
@@ -2581,7 +2589,7 @@ async function prefetchFrom(startIdx) {
     if (NEURAL.prefetch.has(key)) continue;
     const cancelled = () => myToken !== NEURAL.prefetchToken || chapter !== state.currentChapter;
     try {
-      const p = synthesizeNeural(s.text, lang, { rate, cancelled });
+      const p = synthesizeNeural(s.text, lang, { rate, cancelled, keyIdx: idx, keyChapter: chapter });
       NEURAL.prefetch.set(key, p);
       const res = await p;
       if (cancelled() || !state.playing) { NEURAL.prefetch.delete(key); return; }
@@ -3889,7 +3897,9 @@ const PAGE_RATIO = 1.5; // height = width * 1.5 (paperback 5.5x8.5in)
 function applyPageLayout() {
   const wrap = $('#flipWrap');
   if (!wrap) return;
-  const two = perView() === 2;
+  // v3.8.5: a one-page chapter in two-page mode gets single-page
+  // sizing — otherwise it sits at half-spread width on a wide desk.
+  const two = perView() === 2 && !(state.pages && state.pages.length <= 1 && state.pagesChapter === state.currentChapter);
   wrap.classList.toggle('two-page', two);
   const wrapW = wrap.clientWidth, wrapH = wrap.clientHeight;
   if (wrapW < 100 || wrapH < 100) return; // hidden (home screen) — CSS defaults stand until the reader shows
@@ -4017,6 +4027,7 @@ function paginate() {
   });
   if (cur.length) pages.push(cur);
   state.pages = pages;
+  state.pagesChapter = state.currentChapter;
   state.totalPages = Math.max(1, pages.length);
   // stay on the page being viewed (a resize / font change must not lose it);
   // a fresh chapter opens at 0 because loadChapter resets currentPage first.
@@ -4473,12 +4484,12 @@ function pauseAfterSentence() {
 function narrAlive(myNarr) { return state.playing && myNarr === NEURAL.narrationToken; }
 /* v3.8.2: narration timing the user can see — how much of a chapter
    was voice vs waiting gaps. Shown in Settings after a chapter ends. */
-const NARR_TIMING = { audioMs: 0, gapMs: 0, sentences: 0, chapter: -1, lastRate: 0, nativeMs: 0 };
-function narrTimingReset(ch) { NARR_TIMING.audioMs = 0; NARR_TIMING.gapMs = 0; NARR_TIMING.sentences = 0; NARR_TIMING.chapter = ch; NARR_TIMING.lastRate = 0; NARR_TIMING.nativeMs = 0; }
+const NARR_TIMING = { audioMs: 0, gapMs: 0, sentences: 0, chapter: -1, lastRate: 0, nativeMs: 0, prepareMs: 0 };
+function narrTimingReset(ch) { NARR_TIMING.audioMs = 0; NARR_TIMING.gapMs = 0; NARR_TIMING.sentences = 0; NARR_TIMING.chapter = ch; NARR_TIMING.lastRate = 0; NARR_TIMING.nativeMs = 0; NARR_TIMING.prepareMs = 0; }
 function narrTimingReport() {
   const elx = $('#narrTiming');
   const total = (NARR_TIMING.audioMs + NARR_TIMING.gapMs) / 1000;
-  const txt = 'Last chapter timing: ' + total.toFixed(1) + 's total · ' + (NARR_TIMING.audioMs / 1000).toFixed(1) + 's voice · ' + (NARR_TIMING.gapMs / 1000).toFixed(1) + 's gaps · ' + NARR_TIMING.sentences + ' sentences · speed ' + state.speed + '× · applied rate ' + (NARR_TIMING.lastRate ? NARR_TIMING.lastRate.toFixed(2) : '—') + ' · native ' + (NARR_TIMING.nativeMs / 1000).toFixed(1) + 's';
+  const txt = 'Last chapter timing: ' + total.toFixed(1) + 's total · ' + (NARR_TIMING.audioMs / 1000).toFixed(1) + 's voice · ' + (NARR_TIMING.gapMs / 1000).toFixed(1) + 's gaps · ' + NARR_TIMING.sentences + ' sentences · speed ' + state.speed + '× · applied rate ' + (NARR_TIMING.lastRate ? NARR_TIMING.lastRate.toFixed(2) : '—') + ' · native ' + (NARR_TIMING.nativeMs / 1000).toFixed(1) + 's · prepare ' + (NARR_TIMING.prepareMs / 1000).toFixed(1) + 's';
   if (elx) elx.textContent = txt;
   window.__narrTiming = txt;
 }
@@ -4537,7 +4548,7 @@ async function speakCurrent() {
     if (!(DL.active && DL.label.indexOf('Downloading') === 0)) setDlProgress('Preparing Hindi voice…', 0, 100);
   }
   const rate = effectiveRate();
-  if (NARR_TIMING.chapter !== state.currentChapter) narrTimingReset(state.currentChapter);
+  if (NARR_TIMING.chapter !== state.currentChapter || (state.sentenceIndex === 0 && NARR_TIMING.sentences > 0)) narrTimingReset(state.currentChapter);
   let res = null;
   try {
     const cached = NEURAL.prefetch.get(key);
