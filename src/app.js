@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.9.6';
+const APP_VERSION = '3.9.7';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5611,7 +5611,7 @@ function wire() {
   const btnNow = $('#btnUpdateNow'); if (btnNow) btnNow.onclick = doUpdateReload;
   const btnLater = $('#btnUpdateLater');
   if (btnLater) btnLater.onclick = () => {
-    try { const v = $('#updateVer'); localStorage.setItem('epubreader.updateDismissed', v ? v.textContent : ''); } catch (e) {}
+    try { const v = $('#updateVer'); sessionStorage.setItem('epubreader.updateDismissed', v ? v.textContent : ''); } catch (e) {}
     const pop = $('#updatePopup'); if (pop) pop.classList.add('hidden');
   };
   // Long-press (touch & hold) on reading text adds a NOTE (Play Books Notes
@@ -5728,6 +5728,14 @@ async function checkForUpdate() {
   try {
     let data = null, source = null;
     try {
+      // v3.9.7: raw.githubusercontent first — it reflects pushes within
+      // a minute and bypasses the Pages CDN edge that kept serving a
+      // stale version.json (user: "push chesthunnav kani update raledhu").
+      const rawRes = await fetch('https://raw.githubusercontent.com/bnreddy-dev/offline-epub-reader/main/version.json', { cache: 'no-store' });
+      if (rawRes.ok) { const rj = await rawRes.json(); if (rj && rj.version) { data = rj; source = 'raw'; } }
+    } catch (e) {}
+    try {
+      if (!data) {
       const apiUrl = (typeof window !== 'undefined' && window.__githubApiUrl) || GITHUB_VERSION_API;
       const res = await fetch(apiUrl, { headers: { 'Accept': 'application/vnd.github+json' } });
       if (res.ok) {
@@ -5737,6 +5745,7 @@ async function checkForUpdate() {
         if (j && typeof j.content === 'string') data = JSON.parse(atob(j.content.replace(/\s/g, '')));
         else if (j && j.version) data = j;
         if (data) source = 'api';
+      }
       }
     } catch (e) { /* API unreachable / rate-limited — fall back below */ }
     if (!data) {
@@ -5749,6 +5758,8 @@ async function checkForUpdate() {
       source = 'version.json';
     }
     try { window.__lastCheck = { version: data && data.version, source, at: Date.now() }; } catch (e) {}
+    const ud = $('#updateDiag');
+    if (ud && data && data.version) ud.textContent = 'Latest version: ' + data.version + (data.version === APP_VERSION ? ' (you are up to date)' : ' — update available');
     if (data && data.version && data.version !== APP_VERSION) { showUpdateBanner(); showUpdatePopup(data.version); }
   } catch (e) {}
 }
@@ -5762,7 +5773,7 @@ function showUpdateBanner() {
    again. Reload uses the same proven path as the banner button. */
 function showUpdatePopup(version) {
   const pop = $('#updatePopup'); if (!pop) return;
-  try { if (localStorage.getItem('epubreader.updateDismissed') === version) return; } catch (e) {}
+  try { if (sessionStorage.getItem('epubreader.updateDismissed') === version) return; } catch (e) {}
   const v = $('#updateVer'); if (v) v.textContent = version;
   pop.classList.remove('hidden');
 }
@@ -5819,6 +5830,7 @@ async function init() {
   const ss = $('#setSleepDefault'); if (ss) ss.value = String(settings.sleepDefault || 0);
   const sev2 = $('#setEdgeVoice'); if (sev2) sev2.value = settings.edgeVoice === 'male' ? 'male' : 'female';
   const sen2 = $('#setEnVoice'); if (sen2) sen2.value = settings.enVoice === 'google' ? 'google' : 'natural';
+  const bcu = $('#btnCheckUpdate'); if (bcu) bcu.onclick = () => { const ud = $('#updateDiag'); if (ud) ud.textContent = 'Checking…'; checkForUpdate().then(() => { const u2 = $('#updateDiag'); if (u2 && u2.textContent === 'Checking…') u2.textContent = 'Latest version: ' + APP_VERSION + ' (you are up to date)'; }); };
   edgeDiag(window.__edgeTtsDiag || 'Edge status: not tried yet this session');
   const sm = $('#setMoodFollow'); if (sm) sm.checked = !!settings.moodFollow;
   const sl = $('#setLargeText'); if (sl) sl.checked = !!settings.largeText;
@@ -5856,7 +5868,11 @@ async function init() {
   // lands inside the CDN's max-age window the first check compares
   // stale-vs-stale and the banner never appears for the whole session.
   // Re-check whenever the tab becomes visible again and every 5 min.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    checkForUpdate();
+    try { if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(r => { if (r) r.update(); }).catch(() => {}); } catch (e) {}
+  });
   window.addEventListener('resize', () => { applyDeviceClass(); });
   window.addEventListener('orientationchange', () => { setTimeout(applyDeviceClass, 300); });
   setInterval(checkForUpdate, 5 * 60 * 1000);

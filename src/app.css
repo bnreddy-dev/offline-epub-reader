@@ -431,6 +431,8 @@ body.dev-phone #btnNote, body.dev-phone #btnReaderSettings { display: none; }
 body.dev-phone .hdr-title { font-size: 15px; }
 body.dev-phone .hdr-author { font-size: 12px; }
 body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
+/* v3.9.7: the update banner stays visible over the reader too. */
+#updateBanner { position: fixed; top: 0; left: 0; right: 0; z-index: 70; }
 /* v3.8.6: update popup — centered on every device. */
 .update-popup { align-items: center; z-index: 95; }
 .update-card { max-width: 420px; border-radius: 18px; text-align: center; margin: 0 16px; }
