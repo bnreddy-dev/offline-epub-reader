@@ -376,6 +376,39 @@ body.focus-mode .focus-exit-btn { display: inline-flex; }
   55% { transform: rotateY(-82deg) scaleX(.94); }
   100% { transform: rotateY(0deg) scaleX(1); }
 }
+/* v3.8.2: device auto-adapt — mobile / tablet / computer-laptop.
+   Breakpoints: phone <=600, tablet 601-1024, desktop >=1025.
+   Layout follows the device automatically (CSS + perView()); rotation
+   and window resize re-paginate, so nothing is fixed per device. */
+@media (min-width: 601px) {
+  .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
+  .sheet { align-items: center; }
+  .sheet-card { border-radius: 18px; max-height: 88vh; }
+}
+@media (min-width: 601px) and (max-width: 1024px) {
+  #home { max-width: 840px; }
+  .page { width: min(720px, calc(100% - 32px)); }
+}
+@media (min-width: 1025px) {
+  #home { max-width: 1020px; }
+  .recent-list { grid-template-columns: 1fr 1fr 1fr; }
+  .flip-wrap.two-page .page { width: min(calc(50% - 18px), 560px); }
+  .flip-wrap.two-page #pageCurrent { left: calc(50% - min(calc(50% - 18px), 560px) - 6px); }
+  .flip-wrap.two-page #pageNext { right: calc(50% - min(calc(50% - 18px), 560px) - 6px); }
+  .drawer { width: 320px; }
+  .audio-bar { justify-content: center; }
+  .page-content { padding: 48px 56px 60px; }
+}
+@media (pointer: coarse) {
+  .mini-btn { min-height: 40px; }
+  .chapter-list li { padding: 13px 8px; }
+  .set-row select, .set-row input[type="range"] { min-height: 40px; }
+}
+@media (hover: hover) {
+  .book-card:hover { border-color: var(--accent); }
+  .chapter-list li:hover { background: var(--surface2); }
+  .mini-btn:hover { border-color: var(--accent); }
+}
 @media (prefers-reduced-motion: reduce) {
   .turn-leaf.fwd, .turn-leaf.back { animation-duration: .15s; }
   .sentence .w.on { animation: none; }

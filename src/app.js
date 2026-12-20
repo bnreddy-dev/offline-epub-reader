@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.8.1';
+const APP_VERSION = '3.8.2';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -999,12 +999,18 @@ function gtPrepare(key, text, lang) {
       if (done) return;
       done = true;
       clearTimeout(timer);
+      a.removeEventListener('canplay', onOk);
       a.removeEventListener('canplaythrough', onOk);
       a.removeEventListener('error', onErr);
       resolve(v);
     };
     const onOk = () => finish(true);
     const onErr = () => { GT_LAST_FAIL = 'error'; finish(false); };
+    // v3.8.2: canplay is enough to start (the SW caches the full stream
+    // as it flows); waiting for canplaythrough added a fixed gap before
+    // every sentence, which is why 1.5x did not finish proportionally
+    // sooner than 1x.
+    a.addEventListener('canplay', onOk);
     a.addEventListener('canplaythrough', onOk);
     a.addEventListener('error', onErr);
     timer = setTimeout(() => { GT_LAST_FAIL = 'timeout'; finish(false); }, GT_FETCH_TIMEOUT_MS);
@@ -2319,6 +2325,7 @@ async function prepareVoiceForBook() {
         // was never actually persisted, and the first Play then failed.
         // Also pre-cache the voice file (downloadLanguage does; this path
         // never did) — the first synth needs voices/af_bella.bin too.
+        if (!already) setDlMessage('Saving English voice for offline…');
         let persisted = await kokoroModelCached().catch(() => false);
         if (!persisted) {
           const precached = await precacheKokoroModel((done, total) => setDlProgress('Downloading ' + langDisplayName(lang) + ' voice', done, total)).catch(() => false);
@@ -2866,7 +2873,16 @@ function paraElements() {
 /* v3.2 — how many pages are shown at once. Mobile (narrow) is ALWAYS one
    page (locked layout rule); laptop/tablet show one or two by the user's
    "Two-page spread" setting. */
-function perView() { return (settings.twoPage !== false && window.innerWidth >= 760) ? 2 : 1; }
+function perView() {
+  // v3.8.2 device auto-adapt: two-page spreads only where they fit —
+  // laptops/desktops, and tablets in landscape. A portrait tablet
+  // (768x1024) gets one comfortable page, never two cramped ones;
+  // phones always single-page. Rotation re-paginates via the resize
+  // observer, so the layout follows the device automatically.
+  if (settings.twoPage === false) return 1;
+  const w = window.innerWidth, h = window.innerHeight;
+  return (w >= 1024 || (w >= 820 && w > h)) ? 2 : 1;
+}
 function pageStep() { return perView(); }
 /* v3.3 (item 6 — a REAL book page): the page must hold a real book page's
    aspect ratio (~1:1.5 width:height, like a 5.5x8.5in paperback, kept
@@ -3454,8 +3470,20 @@ function pauseAfterSentence() {
   return ms;
 }
 function narrAlive(myNarr) { return state.playing && myNarr === NEURAL.narrationToken; }
+/* v3.8.2: narration timing the user can see — how much of a chapter
+   was voice vs waiting gaps. Shown in Settings after a chapter ends. */
+const NARR_TIMING = { audioMs: 0, gapMs: 0, sentences: 0, chapter: -1 };
+function narrTimingReset(ch) { NARR_TIMING.audioMs = 0; NARR_TIMING.gapMs = 0; NARR_TIMING.sentences = 0; NARR_TIMING.chapter = ch; }
+function narrTimingReport() {
+  const elx = $('#narrTiming');
+  const total = (NARR_TIMING.audioMs + NARR_TIMING.gapMs) / 1000;
+  const txt = 'Last chapter timing: ' + total.toFixed(1) + 's total · ' + (NARR_TIMING.audioMs / 1000).toFixed(1) + 's voice · ' + (NARR_TIMING.gapMs / 1000).toFixed(1) + 's gaps · ' + NARR_TIMING.sentences + ' sentences';
+  if (elx) elx.textContent = txt;
+  window.__narrTiming = txt;
+}
 async function speakCurrent() {
   if (!state.playing) return;
+  const tSpeak0 = performance.now();
   const myNarr = NEURAL.narrationToken;
   const s = state.sentences[state.sentenceIndex];
   if (!s) { advanceChapterOrStop(); return; }
@@ -3508,6 +3536,7 @@ async function speakCurrent() {
     if (!(DL.active && DL.label.indexOf('Downloading') === 0)) setDlProgress('Preparing Hindi voice…', 0, 100);
   }
   const rate = effectiveRate();
+  if (NARR_TIMING.chapter !== state.currentChapter) narrTimingReset(state.currentChapter);
   let res = null;
   try {
     const cached = NEURAL.prefetch.get(key);
@@ -3598,7 +3627,11 @@ async function speakCurrent() {
   if (DL.active && (DL.label.indexOf('Preparing') === 0 || DL.label.indexOf('Downloading English voice') === 0)) hideDlBar();
   let ok = false;
   try {
+    const tReady = performance.now();
     ok = await playClip(res, lang, { rate, text: s.text });
+    NARR_TIMING.gapMs += Math.max(0, tReady - tSpeak0);
+    NARR_TIMING.audioMs += Math.max(0, performance.now() - tReady);
+    NARR_TIMING.sentences++;
   } catch (err) {
     state.speaking = false;
     if (!narrAlive(myNarr)) return;
@@ -3720,6 +3753,7 @@ function stopNarration(resetBtn) {
 }
 async function advanceChapterOrStop() {
   markChapterComplete(state.currentChapter);
+  narrTimingReport();
   const next = nextNarratableChapter(state.currentChapter + 1);
   if (next == null) {
     stopNarration(true);
