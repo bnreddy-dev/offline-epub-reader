@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.9.1';
+const APP_VERSION = '3.9.2';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -432,6 +432,13 @@ const NEURAL = {
   abortCtl: null,                // aborts the in-flight Google fetch
 };
 const SYNTH_TIMEOUT_MS = 45000;
+// v3.9.2: synthesis time scales with text length and device speed.
+// The flat 45s cap killed slow-but-working synthesis on weak CPUs,
+// triggering a main-thread re-download storm and 60s gaps (live
+// Ikigai test). Budget by length instead.
+function synthTimeoutFor(text) {
+  return Math.max(45000, Math.min(240000, 30000 + String(text || '').length * 400));
+}
 const KOKORO_LOAD_TIMEOUT_MS = 900000; // v3.6.2 (F58): the Kokoro model is ~92 MB — on a slow phone connection the first download can exceed 5 min. With a now-visible progress bar (fix below) a 15-min budget is honest; the old 5-min budget killed the download and left the user with "English download eh avuthaledhu". Only synthesis keeps the 45 s budget.
 // v3.4 (fix g): prefetch 4 sentences ahead (was 2). On first play the
 // chapter audio is still downloading, so a 2-sentence buffer runs dry and
@@ -621,6 +628,25 @@ function kokoroProgressToBar(d) {
    (v2.1 behaviour) — the app keeps working either way. */
 const KOKORO_WORKER_SRC = `
 let model = null;
+var synthQueue = [];
+var synthBusy = false;
+async function pumpSynth() {
+  if (synthBusy) return;
+  var job = synthQueue.shift();
+  if (!job) return;
+  synthBusy = true;
+  var d = job.d;
+  try {
+    if (!model) throw new Error('kokoro not loaded');
+    var audio = await model.generate(d.text, { voice: d.voice, speed: d.speed || 1 });
+    var arr = audio.audio;
+    self.postMessage({ type: 'audio', id: d.id, audio: arr, sampling_rate: audio.sampling_rate }, [arr.buffer]);
+  } catch (err) {
+    self.postMessage({ type: 'error', id: d.id, error: String((err && err.message) || err) });
+  }
+  synthBusy = false;
+  pumpSynth();
+}
 self.onmessage = async function (e) {
   var d = e.data || {};
   try {
@@ -654,10 +680,12 @@ self.onmessage = async function (e) {
       catch (e1) { if (dev !== 'wasm') { loadOpts.device = 'wasm'; dev = 'wasm'; model = await mod.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', loadOpts); } else throw e1; }
       self.postMessage({ type: 'loaded', id: d.id, device: dev });
     } else if (d.type === 'synth') {
-      if (!model) throw new Error('kokoro not loaded');
-      var audio = await model.generate(d.text, { voice: d.voice, speed: d.speed || 1 });
-      var arr = audio.audio;
-      self.postMessage({ type: 'audio', id: d.id, audio: arr, sampling_rate: audio.sampling_rate }, [arr.buffer]);
+      // v3.9.2: priority queue — the sentence being played jumps
+      // ahead of background prefetch jobs.
+      var job = { d: d };
+      if (d.priority === 'high') synthQueue.unshift(job); else synthQueue.push(job);
+      pumpSynth();
+      return;
     }
   } catch (err) {
     self.postMessage({ type: 'error', id: d.id, error: String((err && err.message) || err) });
@@ -902,16 +930,35 @@ function updateKokoroDiag() {
   const dev = NEURAL.kokoroDevice ? (NEURAL.kokoroDevice === 'webgpu' ? 'WebGPU (fast)' : 'WASM') : '—';
   elx.textContent = 'English voice engine: ' + dev + ' · synthesis workers: ' + (kokoroWorker2 ? 2 : 1) + ' · network: ' + netTier();
 }
-async function synthesizeKokoro(text, voice, rate, cancelled) {
+async function synthesizeKokoro(text, voice, rate, cancelled, background) {
   if (!NEURAL.kokoroWorkerFailed) {
+    let workerLoadOk = false;
     try {
       await withTimeout(ensureKokoroWorker(), KOKORO_LOAD_TIMEOUT_MS, 'load Kokoro voice');
+      workerLoadOk = true;
       ensureKokoroWorker2().catch(() => {}); // warm the parallel worker in background
-      const useSecond = kokoroWorker2 && NEURAL.kokoroWorkerPending.size > kokoroWorker2Pending.size;
-      const res = useSecond
-        ? await kokoroWorker2Call({ type: 'synth', text, voice, speed: rate }, SYNTH_TIMEOUT_MS)
-        : await kokoroWorkerCall({ type: 'synth', text, voice, speed: rate }, SYNTH_TIMEOUT_MS);
+      const timeout = synthTimeoutFor(text);
+      const priority = background ? 'low' : 'high';
+      // v3.9.2: background prefetch keeps the queue short so the
+      // playing sentence never waits behind a flood of prefetches.
+      if (background) {
+        let waited = 0;
+        while (NEURAL.kokoroWorkerPending.size + kokoroWorker2Pending.size >= 3 && waited < 15000 && !(cancelled && cancelled())) { await sleep(300); waited += 300; }
+      }
+      const tryWorker = async (second) => second
+        ? kokoroWorker2Call({ type: 'synth', text, voice, speed: rate, priority }, timeout)
+        : kokoroWorkerCall({ type: 'synth', text, voice, speed: rate, priority }, timeout);
+      const firstSecond = !!(kokoroWorker2 && NEURAL.kokoroWorkerPending.size > kokoroWorker2Pending.size);
+      let res;
+      try { res = await tryWorker(firstSecond); }
+      catch (e1) {
+        if (cancelled && cancelled()) throw e1;
+        // v3.9.2: retry on the OTHER worker — a slow synth must not
+        // fall into a main-thread re-download storm.
+        res = await tryWorker(!firstSecond && !!kokoroWorker2 ? true : false);
+      }
       if (cancelled && cancelled()) throw new Error('cancelled');
+      if (NEURAL.status && NEURAL.status.indexOf('could not load') >= 0) setNeuralStatus('');
       markKokoroDownloaded(voice);
       // v3.6.2 (F59): a successful synth proves the inference path is warm —
       // the first synth IS the warm-up. Without this, speakCurrent would
@@ -921,12 +968,12 @@ async function synthesizeKokoro(text, voice, rate, cancelled) {
       return res;
     } catch (e) {
       if (cancelled && cancelled()) throw e;
-      // v3.3 (F32/F33): a SYNTH failure must NEVER kill the worker. The old
-      // code called kokoroWorkerFail() here, so one bad voice (Hindi's
-      // 'Voice "hf_alpha" not found') terminated the worker and poisoned
-      // EVERY Kokoro voice for the session. A synth failure just falls
-      // through to the main thread; only a worker LOAD failure poisons it.
-      console.warn('Kokoro worker synth failed, trying main thread:', e);
+      // v3.9.2: if the worker LOADED fine, a synth failure is a synth
+      // problem — surface it (narration moves on) instead of loading
+      // the whole model again on the main thread mid-playback, which
+      // froze playback and left a false "could not load" message.
+      if (workerLoadOk) throw e;
+      console.warn('Kokoro worker load failed, trying main thread:', e);
     }
   }
   let tts;
@@ -940,7 +987,8 @@ async function synthesizeKokoro(text, voice, rate, cancelled) {
   try { tts = await withTimeout(ensureKokoro(kokoroProgressToBar), KOKORO_LOAD_TIMEOUT_MS, 'load Kokoro voice'); }
   catch (e) { const err = new Error('Voice needs one download — connect to the internet once, then it works offline.'); err.voiceLoadFailed = true; throw err; }
   if (cancelled && cancelled()) throw new Error('cancelled');
-  const audio = await withTimeout(tts.generate(text, { voice, speed: rate }), SYNTH_TIMEOUT_MS, 'synthesize Kokoro');
+  const audio = await withTimeout(tts.generate(text, { voice, speed: rate }), synthTimeoutFor(text), 'synthesize Kokoro');
+  if (NEURAL.status && NEURAL.status.indexOf('could not load') >= 0) setNeuralStatus('');
   markKokoroDownloaded(voice);
   NEURAL.kokoroWarmed = true; // v3.6.2 (F59): see the worker path above — a successful synth warms the inference path.
   return { samples: audio.audio, sampleRate: audio.sampling_rate || KOKORO_SAMPLE_RATE };
@@ -1557,12 +1605,12 @@ async function synthesizeNeural(text, lang, opts) {
   const rate = opts.rate || 1;
   // v3.9.0: chunks synthesize in PARALLEL (two workers), and the first
   // chunk is short so first audio arrives sooner.
-  let chunks = chunkForSpeech(clean, MAX_CHUNK_CHARS);
+  let chunks = chunkForSpeech(clean, 120); // v3.9.2: smaller chunks synthesize faster and parallelize better
   if (chunks.length > 1 && chunks[0].length > 70) {
     const head = chunkForSpeech(chunks[0], 70);
     chunks = head.concat(chunks.slice(1));
   }
-  const results = await Promise.all(chunks.map(chunk => synthesizeKokoro(chunk, voice, rate, opts.cancelled)));
+  const results = await Promise.all(chunks.map(chunk => synthesizeKokoro(chunk, voice, rate, opts.cancelled, !!opts.background)));
   if (opts.cancelled && opts.cancelled()) throw new Error('cancelled');
   const parts = results.map(r => r.samples);
   let sampleRate = (results[0] && results[0].sampleRate) || KOKORO_SAMPLE_RATE;
@@ -1704,7 +1752,7 @@ async function prefetchFrom(startIdx) {
       const key = prefetchKey(chapter, idx);
       if (NEURAL.prefetch.has(key)) continue;
       const cancelled = () => myToken !== NEURAL.prefetchToken || chapter !== state.currentChapter;
-      const p = synthesizeNeural(s.text, lang, { rate, cancelled, keyIdx: idx, keyChapter: chapter });
+      const p = synthesizeNeural(s.text, lang, { rate, cancelled, keyIdx: idx, keyChapter: chapter, background: true });
       NEURAL.prefetch.set(key, p);
       jobs.push(p.then(res => { if (!cancelled() && state.playing) NEURAL.prefetch.set(key, res); }).catch(() => { NEURAL.prefetch.delete(key); }));
       continue;
@@ -1712,7 +1760,7 @@ async function prefetchFrom(startIdx) {
     const key = prefetchKey(chapter, idx);
     if (NEURAL.prefetch.has(key)) continue;
     const cancelled = () => myToken !== NEURAL.prefetchToken || chapter !== state.currentChapter;
-    const p = synthesizeNeural(s.text, lang, { rate, cancelled, keyIdx: idx, keyChapter: chapter });
+    const p = synthesizeNeural(s.text, lang, { rate, cancelled, keyIdx: idx, keyChapter: chapter, background: true });
     NEURAL.prefetch.set(key, p);
     jobs.push(p.then(res => { if (!cancelled() && state.playing) NEURAL.prefetch.set(key, res); }).catch(() => { NEURAL.prefetch.delete(key); }));
   }
@@ -2494,6 +2542,9 @@ async function prepareVoiceForBook() {
         if (!already) {
           if (persisted) {
             const st = langDlState(); st[lang] = { downloaded: true, at: Date.now() }; saveLangDlState(st);
+            // v3.9.2: English synth is on-device — every chapter is
+            // voice-ready once the engine is. Say so in the drawer.
+            VOICE_PREP.warmedChapters = new Set(state.chapters.map((_, i) => i)); updateCacheInfo();
             setDlMessage(langDisplayName(lang) + ' voice ready');
             setTimeout(() => { if (myToken === VOICE_PREP.token) hideDlBar(); }, 1200);
           } else {
@@ -3574,6 +3625,8 @@ function updateCacheInfo() {
   let txt = state.cacheCount + ' of ' + state.chapters.length + ' chapters saved for offline';
   if (VOICE_PREP.warmedChapters && VOICE_PREP.warmedChapters.size) {
     txt += ' · Voice ready: ' + VOICE_PREP.warmedChapters.size + '/' + state.chapters.length + ' chapters';
+  } else if (state.meta && langCode(state.meta.language) === 'en' && langDlStatus('en') === 'downloaded') {
+    txt += ' · English voice ready';
   }
   n.textContent = txt;
 }
@@ -3741,7 +3794,7 @@ async function speakCurrent() {
   try {
     const cached = NEURAL.prefetch.get(key);
     if (cached) {
-      try { res = await withTimeout(Promise.resolve(cached), SYNTH_TIMEOUT_MS, 'prefetched sentence'); }
+      try { res = await withTimeout(Promise.resolve(cached), synthTimeoutFor(s.text), 'prefetched sentence'); }
       finally { if (NEURAL.prefetch.get(key) === cached) NEURAL.prefetch.delete(key); }
     } else {
       // v3.6.3 (F69): the direct path had NO timeout (the prefetched
@@ -3750,7 +3803,7 @@ async function speakCurrent() {
       // silence per sentence, and a second Play press just paused the
       // first attempt. Now it fails after 45 s like the prefetched path,
       // so the narration skips the sentence instead of freezing.
-      res = await withTimeout(synthesizeNeural(s.text, lang, { rate, cancelled: () => !narrAlive(myNarr) }), SYNTH_TIMEOUT_MS, 'direct sentence');
+      res = await withTimeout(synthesizeNeural(s.text, lang, { rate, cancelled: () => !narrAlive(myNarr) }), synthTimeoutFor(s.text), 'direct sentence');
     }
   } catch (err) {
     if (!narrAlive(myNarr)) return;
@@ -5402,10 +5455,20 @@ function showUpdatePopup(version) {
   pop.classList.remove('hidden');
 }
 function doUpdateReload() {
-  try { navigator.serviceWorker.getRegistration().then(r => { try { r && r.update(); } catch (e) {} }).catch(() => {}); } catch (e) {}
-  const u = new URL(location.href);
-  u.searchParams.set('v', String(Date.now()));
-  location.href = u.toString();
+  // v3.9.2: visible feedback + give the new service worker a moment
+  // to activate before navigating, so one tap usually lands the
+  // update (the popup reappears if the CDN edge is still stale).
+  ['#btnUpdateNow', '#btnUpdateReload'].forEach(sel => { const b = $(sel); if (b) { b.disabled = true; b.textContent = 'Reloading…'; } });
+  const go = () => {
+    const u = new URL(location.href);
+    u.searchParams.set('v', String(Date.now()));
+    location.href = u.toString();
+  };
+  try {
+    navigator.serviceWorker.getRegistration()
+      .then(r => r ? Promise.race([r.update(), sleep(1500)]) : null)
+      .then(() => sleep(400)).then(go).catch(go);
+  } catch (e) { go(); }
 }
 
 /* ---------------- init ---------------- */
