@@ -366,10 +366,7 @@
         </select>
       </label>
       <label class="set-row"><span data-i18n="edgeVoice">Telugu/Hindi voice</span>
-        <select id="setEdgeVoice" aria-label="Telugu/Hindi voice" data-i18n-aria="edgeVoice">
-          <option value="female" data-i18n="voiceFemale">Female voice</option>
-          <option value="male" data-i18n="voiceMale">Male voice</option>
-        </select>
+        <span class="set-value">Device voice only</span>
       </label>
       <label class="set-row"><span data-i18n="genre">Genre</span>
         <span id="genreDetected" class="set-value">—</span>
@@ -383,10 +380,28 @@
       <div class="set-row"><span data-i18n="sleepTimer">Sleep timer</span><button id="btnSleep" class="mini-btn">⏱ Set timer</button></div>
       <div class="set-note" id="edgeDiag">Edge status: not tried yet this session</div>
       <div class="set-note" id="offlineDiag">Offline status: checking…</div>
+      <div class="set-row">
+        <span>Updates</span>
+        <span>
+          <button id="btnCheckUpdate" class="mini-btn" type="button">Check for updates</button>
+          <button id="btnHardRefresh" class="mini-btn" type="button">Hard refresh</button>
+        </span>
+      </div>
+      <div class="set-note" id="updateDiag">Latest version: —</div>
+      <div class="set-note" id="appDiag">Last app error: none</div>
+      <div class="set-row">
+        <span>Cache</span>
+        <button id="btnClearCache" class="mini-btn" type="button">Clear cache</button>
+      </div>
+      <div class="set-note">Clear cache removes downloaded voices, audio and app files. Books, reading place, notes and settings stay safe — voices download once more when needed. Hard refresh loads the newest app version right away.</div>
       <div class="set-note" id="narrTiming">Last chapter timing: —</div>
       <div class="set-note" id="kokoroDiag">English voice engine: —</div>
-      <div class="set-note" id="kokoroNote">Voices in your browser — Kokoro for English, Microsoft Edge neural voices for Telugu and Hindi (Google voice as backup). No device voice or install is needed.</div>
-      <div class="set-note" id="appVersion">Version 3.9.1</div>
+      <div class="set-row">
+        <span>English voice</span>
+        <span class="set-value">Device voice only</span>
+      </div>
+      <div class="set-note" id="kokoroNote">Your phone's own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically.</div>
+      <div class="set-note" id="appVersion">Version 3.10.5</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
