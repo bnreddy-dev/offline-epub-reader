@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.8.0';
+const APP_VERSION = '3.8.1';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -236,7 +236,7 @@ const state = {
   avgSentenceSec: 4,
   perBook: {},
   resumeRecap: null,
-  pdfPages: null,
+  pdfDoc: null, pdfPageText: null, // v3.8.1: PDF pages extract chapter-by-chapter on demand
   searchIndex: [],
 };
 let pauseTimer = null;
@@ -1806,7 +1806,7 @@ async function openEpub(arrayBuffer, fileName) {
     });
   }
   const id = bookIdFor(title, author);
-  state.book = book; state.bookType = 'epub'; state.pdfPages = null;
+  state.book = book; state.bookType = 'epub'; state.pdfDoc = null; state.pdfPageText = null;
   state.meta = { id, title, author, subtitle, language: lang || 'en', description: subtitle, coverUrl, fileName, size: arrayBuffer.byteLength };
   state.chapters = chapters;
   state.currentChapter = 0; state.sentenceIndex = 0; state.cacheCount = 0;
@@ -1937,7 +1937,17 @@ async function loadChapterText(chIdx) {
     }
     try { section.unload(); } catch (e) {}
   } else {
-    paras = state.pdfPages ? state.pdfPages.slice(ch.pageStart, ch.pageEnd).map(t => ({ kind: 'p', text: t, html: '' })) : [];
+    paras = [];
+    if (state.pdfDoc) {
+      for (let pg = ch.pageStart + 1; pg <= ch.pageEnd; pg++) {
+        if (state.pdfPageText[pg] == null) {
+          const page = await state.pdfDoc.getPage(pg);
+          const tc = await page.getTextContent();
+          state.pdfPageText[pg] = tc.items.map(it => it.str || '').join(' ').replace(/\s+/g, ' ').trim();
+        }
+        paras.push({ kind: 'p', text: state.pdfPageText[pg], html: '' });
+      }
+    }
   }
   const rec = { key: state.meta.id + '::' + chIdx, paras };
   idbPut('chapters', rec).catch(() => {});
@@ -1946,8 +1956,17 @@ async function loadChapterText(chIdx) {
 async function loadChapter(chIdx, opts) {
   opts = opts || {};
   cancelPrefetch();
-  const rec = await loadChapterText(chIdx);
-  if (!rec) return false;
+  let rec = null;
+  try {
+    // v3.8.1: a chapter that fails or hangs must SAY so — an unhandled
+    // rejection here read as "chapters not loading" with no feedback.
+    rec = await withTimeout(loadChapterText(chIdx), 20000, 'load chapter');
+  } catch (e) {
+    console.warn('Chapter load failed', chIdx, e);
+    toast('Chapter could not load — try again.');
+    return false;
+  }
+  if (!rec) { toast('Chapter could not load — try again.'); return false; }
   state.currentChapter = chIdx;
   state.currentPage = 0; // a fresh chapter opens on its first page; paginate() preserves the page after that
   state.paragraphs = rec.paras;
@@ -2010,20 +2029,23 @@ async function openPdf(arrayBuffer, fileName) {
   const info = (meta && meta.info) || {};
   const title = (info.Title || fileName || 'Untitled').toString().replace(/\.pdf$/i, '');
   const author = (info.Author || 'Unknown author').toString();
-  const pages = [];
-  for (let p = 1; p <= pdf.numPages; p++) {
+  // v3.8.1: chapters appear immediately; page text extracts chapter by
+  // chapter on demand (loadChapterText). Extracting every page upfront
+  // made large PDFs sit on "Opening book…" with no chapters to read.
+  const firstTexts = [];
+  for (let p = 1; p <= Math.min(3, pdf.numPages); p++) {
     const page = await pdf.getPage(p);
     const tc = await page.getTextContent();
-    const text = tc.items.map(it => it.str || '').join(' ').replace(/\s+/g, ' ').trim();
-    pages.push(text);
+    firstTexts.push(tc.items.map(it => it.str || '').join(' ').replace(/\s+/g, ' ').trim());
   }
   const id = bookIdFor(title, author, 'pdf'); // v3.6.5 (d): PDFs get their own id — never collide with an EPUB of the same title+author
-  state.book = null; state.bookType = 'pdf'; state.pdfPages = pages;
-  const lang = detectScriptLang(pages.slice(0, 3).join(' '));
+  state.book = null; state.bookType = 'pdf'; state.pdfDoc = pdf; state.pdfPageText = {};
+  firstTexts.forEach((t, i) => { state.pdfPageText[i + 1] = t; });
+  const lang = detectScriptLang(firstTexts.join(' '));
   const chapters = [];
   const per = 6;
-  for (let i = 0; i < pages.length; i += per) {
-    chapters.push({ title: 'Part ' + (chapters.length + 1) + ' (pages ' + (i + 1) + '–' + Math.min(i + per, pages.length) + ')', href: '', spineIndex: -1, kind: 'chapter', mood: null, pageStart: i, pageEnd: Math.min(i + per, pages.length) });
+  for (let i = 0; i < pdf.numPages; i += per) {
+    chapters.push({ title: 'Part ' + (chapters.length + 1) + ' (pages ' + (i + 1) + '–' + Math.min(i + per, pdf.numPages) + ')', href: '', spineIndex: -1, kind: 'chapter', mood: null, pageStart: i, pageEnd: Math.min(i + per, pdf.numPages) });
   }
   state.meta = { id, title, author, subtitle: '', language: lang, description: '', coverUrl: null, fileName, size: arrayBuffer.byteLength };
   state.chapters = chapters;
@@ -2182,6 +2204,22 @@ function savePerBookSettings() {
    is fully async, it retries a failed fetch with backoff, and it can be
    cancelled (a new book cancels the old job). */
 const VOICE_PREP = { token: 0, lang: '', running: false };
+/* v3.8.1: network honesty. Loading proceeds chapter by chapter while a
+   connection exists; when it does not, the app says "Network
+   unavailable" at the moment it matters (voice prep, or narration
+   reaching unloaded audio) instead of spinning on "Preparing…", and
+   resumes automatically when the connection returns. */
+let netResumeArmed = false;
+let offlineStoppedNarration = false;
+function netOnline() { return navigator.onLine !== false; }
+function armNetResume() { netResumeArmed = true; }
+window.addEventListener('online', () => {
+  if (!netResumeArmed || !state.meta) return;
+  netResumeArmed = false;
+  toast('Back online — loading voice…');
+  prepareVoiceForBook();
+  if (offlineStoppedNarration) { offlineStoppedNarration = false; playNarration(); }
+});
 function langDisplayName(code) {
   return code === 'te' ? 'Telugu' : code === 'hi' ? 'Hindi' : 'English';
 }
@@ -2244,6 +2282,14 @@ async function prepareVoiceForBook() {
           const st0 = langDlState(); delete st0[lang]; saveLangDlState(st0);
           renderLangList();
         }
+      }
+      if (!already && !netOnline()) {
+        // v3.8.1: no connection, no download — say so at once instead of
+        // a 0% bar that never moves. Reading works offline meanwhile.
+        setDlMessage('Network unavailable — connect once to download the English voice. Reading works offline.');
+        setTimeout(() => { if (myToken === VOICE_PREP.token) hideDlBar(); }, 4000);
+        armNetResume();
+        return;
       }
       if (!already) setDlProgress('Downloading ' + langDisplayName(lang) + ' voice', 0, 100, true); // v3.6.5: genuine new download — reset the monotonic baseline
       try {
@@ -2343,103 +2389,135 @@ async function warmChapterAudio(chIdx, token, showBar) {
   // does not need pre-buffering for cached sentences.) This is what makes
   // a library re-open load instantly instead of replaying
   // "Downloading … 1/98" from 0.
-  const cachedFlags = await Promise.all(sentences.map(async (s) => {
-    const clean = sanitizeForSpeech(s.text, lang);
-    if (!hasSpeakable(clean)) return true; // unspeakable counts as ready
-    const chunks = chunkForSpeech(clean, GT_CHUNK_CHARS);
-    for (const c of chunks) {
+  // v3.8.1: warm the cache playback will actually use. Playback tries
+  // Edge first, so warming fills the Edge cache (at each sentence's
+  // play-time tempo, so the cache key matches) and falls back to the
+  // Google SW cache when Edge is down. A sentence counts ready when
+  // EITHER cache holds it. Order: outward from the reader's position.
+  // Phase A warms the first 12 needed sentences with the bar, then the
+  // bar says ready and the rest loads quietly in the background —
+  // chapter by chapter, never one long blocking "Preparing…".
+  const rateFor = (sn) => {
+    const genre = GENRES[currentGenre()] || GENRES.thriller;
+    const moodRule = MOODS[sn.mood || mood] || MOODS.neutral;
+    const gm = (MOODS[genre.mood] || MOODS.neutral).speed;
+    return clamp(state.speed * genre.base * (moodRule.speed / gm), 0.4, 2.5);
+  };
+  const cachedFlags = await Promise.all(sentences.map(async (sn) => {
+    const clean = sanitizeForSpeech(sn.text, lang);
+    if (!hasSpeakable(clean)) return true;
+    const rp = Math.max(-50, Math.min(100, Math.round((clamp(rateFor(sn) * EDGE_BASE_LIFT, 0.5, 2.4) - 1) * 100)));
+    let edgeOk = true;
+    for (const c of chunkForSpeech(clean, EDGE_CHUNK_CHARS)) {
+      if (!(await edgeCacheGet(c, edgeVoiceFor(lang), rp))) { edgeOk = false; break; }
+    }
+    if (edgeOk) return true;
+    for (const c of chunkForSpeech(clean, GT_CHUNK_CHARS)) {
       if (!(await gtAudioInSwCache(c, lang))) return false;
     }
     return true;
   }));
   if (token !== VOICE_PREP.token || !state.meta) return;
-  const missing = sentences.map((_, i) => i).filter(i => !cachedFlags[i]);
-  // v3.4 (fix d): ready counts images (ready at once) + cached audio, so
-  // the bar starts at the true ready count toward the counter's total.
-  // audioReady is the old ready (audio only) — it gates the retry: a retry
-  // only helps if some AUDIO actually buffered (a slow link), not when the
-  // count is only images.
-  let ready = imageCount + (sentences.length - missing.length);
-  let audioReady = sentences.length - missing.length;
-  if (!missing.length) return true;
-  // one pass over a list of sentence indices; returns the indices that failed.
-  // v3.1 CIRCUIT BREAKER: if 3 sentences fail in a row the link is down
-  // (offline), not slow — stop the pass at once and say so honestly instead
-  // of grinding through every sentence at 0% for minutes. The rest will
-  // download on demand when the user listens.
-  // v3.4 (fix I): a single sentence timing out used to stall the whole
-  // chapter at 99% (88/89) — the first pass never retries a timeout, and
-  // the retry pass used the same rule, so one hung sentence could never
-  // finish. The RETRY pass (retryTimeouts=true) gives a timed-out chunk
-  // one more chance after a backoff — a transient blip then completes
-  // instead of stalling the chapter. The first pass still fails fast on
-  // timeouts, so a dead link does not burn 20s per sentence.
-  const runPass = async (list, retryTimeouts) => {
-    const stillFailed = [];
-    let consecFail = 0;
-    for (const i of list) {
-      if (token !== VOICE_PREP.token || !state.meta) return null;
-      if (consecFail >= 3) { stillFailed.push(i); continue; }
-      const s = sentences[i];
-      const clean = sanitizeForSpeech(s.text, lang);
-      if (!hasSpeakable(clean)) { ready++; audioReady++; if (showBar) setDlProgress(label, ready, total); continue; }
-      const chunks = chunkForSpeech(clean, GT_CHUNK_CHARS);
-      let ok = true;
-      for (let ci = 0; ci < chunks.length; ci++) {
-        if (token !== VOICE_PREP.token) return null;
-        const key = state.meta.id + '::' + chIdx + '::' + i + '::c' + ci;
-        const got = await gtPrepare(key, chunks[ci], lang);
-        if (!got) {
-          // v3.2: retry once after a backoff — but ONLY for a fast error.
-          // A 'timeout' means the link is hung/dead; retrying it just burns
-          // ~20s more per sentence and keeps the bar at 0% for minutes.
-          // And a timeout must NEVER count as buffered (v3.1's truthy
-          // 'timeout' string did exactly that — the bar moved on no audio).
-          // v3.4 (fix I): in the RETRY pass, a timeout gets one more chance
-          // — that is what un-sticks a chapter at 99%.
-          if (GT_LAST_FAIL === 'timeout' && !retryTimeouts) { ok = false; break; }
-          await sleep(2000);
-          if (token !== VOICE_PREP.token) return null;
-          const got2 = await gtPrepare(key, chunks[ci], lang);
-          if (!got2) { ok = false; break; }
-        }
-        // throttle so Google never 403s us
-        await sleep(GT_MIN_GAP_MS);
-      }
-      if (ok) { ready++; audioReady++; consecFail = 0; if (showBar) setDlProgress(label, ready, total); }
-      else { stillFailed.push(i); consecFail++; }
-      // yield to the UI thread every sentence — the page must stay responsive
-      await sleep(0);
+  const missingAll = sentences.map((_, i) => i).filter(i => !cachedFlags[i]);
+  let ready = imageCount + (sentences.length - missingAll.length);
+  let audioReady = sentences.length - missingAll.length;
+  if (!missingAll.length) return true;
+  if (!netOnline()) {
+    if (showBar) {
+      setDlMessage('Network unavailable — reading works offline. Connect to load the ' + langDisplayName(lang) + ' voice.', (ready / total) * 100);
+      setTimeout(() => { if (token === VOICE_PREP.token) hideDlBar(); }, 4000);
     }
-    return stillFailed;
-  };
-  if (showBar) setDlProgress(label, ready, total); // bar starts at the cached count, not 0
-  let failed = await runPass(missing, false);
-  if (failed == null) return;
-  // v3.1: retry the failed sentences ONCE — but only if some AUDIO did
-  // buffer (a slow/flaky link). If NOTHING buffered (audioReady === 0) the
-  // link is down, not slow; retrying would just sit at 0% longer. Say so at once.
-  if (failed.length && audioReady > 0 && token === VOICE_PREP.token) {
-    // one quiet background retry for the sentences that failed (slow link);
-    // the bar says so honestly while it retries.
-    if (showBar) setDlMessage(label + ' — ' + ready + ' of ' + total + ' ready, retrying the rest…', (ready / total) * 100);
-    await sleep(5000);
-    if (token !== VOICE_PREP.token) return;
-    const failed2 = await runPass(failed, true); // retry pass: timeouts get one more chance (fix I)
-    if (failed2 == null) return;
-    failed = failed2;
+    armNetResume();
+    return false;
   }
-  // true only when EVERYTHING buffered — a partial download must never be
-  // reported as "downloaded" (downloadLanguage relies on this).
+  let startIdx = 0;
+  if (chIdx === state.currentChapter) {
+    let audioSeen = 0;
+    for (let k = 0; k < allSentences.length && k < state.sentenceIndex; k++) {
+      if (allSentences[k].text && !allSentences[k].image) audioSeen++;
+    }
+    startIdx = audioSeen;
+  }
+  const ordered = missingAll.slice().sort((a, b) => (Math.abs(a - startIdx) - Math.abs(b - startIdx)) || (a - b));
+  const failedSet = new Set();
+  let consecFail = 0;
+  const warmSentence = async (i) => {
+    const sn = sentences[i];
+    const clean = sanitizeForSpeech(sn.text, lang);
+    if (!hasSpeakable(clean)) return true;
+    if (Date.now() >= edgeDownUntil) {
+      try {
+        await synthesizeEdgeSentence(clean, lang, { rate: rateFor(sn), cancelled: () => token !== VOICE_PREP.token });
+        return true;
+      } catch (e) {
+        if (token !== VOICE_PREP.token) return false;
+        edgeDownUntil = Date.now() + 5 * 60 * 1000;
+      }
+    }
+    const chunks = chunkForSpeech(clean, GT_CHUNK_CHARS);
+    for (let ci = 0; ci < chunks.length; ci++) {
+      if (token !== VOICE_PREP.token) return false;
+      const key = state.meta.id + '::' + chIdx + '::' + i + '::c' + ci;
+      let got = await gtPrepare(key, chunks[ci], lang);
+      if (!got && GT_LAST_FAIL !== 'timeout') {
+        await sleep(1500);
+        if (token !== VOICE_PREP.token) return false;
+        got = await gtPrepare(key, chunks[ci], lang);
+      }
+      if (!got) return false;
+      await sleep(Math.floor(GT_MIN_GAP_MS / 3));
+    }
+    return true;
+  };
+  const runWorkers = async (list, showProgress) => {
+    let cursor = 0;
+    const worker = async (wid) => {
+      await sleep(wid * 120);
+      while (cursor < list.length) {
+        if (token !== VOICE_PREP.token || !state.meta) return;
+        if (consecFail >= 3) return;
+        const i = list[cursor++];
+        const ok = await warmSentence(i);
+        if (ok) { ready++; audioReady++; consecFail = 0; failedSet.delete(i); }
+        else { failedSet.add(i); consecFail++; }
+        if (showProgress) setDlProgress(label, ready, total);
+        await sleep(0);
+      }
+    };
+    await Promise.all([worker(0), worker(1), worker(2)]);
+  };
+  if (showBar) setDlProgress(label, ready, total);
+  await runWorkers(ordered.slice(0, 12), showBar);
+  if (token !== VOICE_PREP.token || !state.meta) return;
+  const rest = ordered.slice(12);
+  if (rest.length && consecFail < 3) {
+    if (showBar) {
+      setDlMessage(langDisplayName(lang) + ' voice ready — rest of the chapter loading in the background.', (ready / total) * 100);
+      setTimeout(() => { if (token === VOICE_PREP.token) hideDlBar(); }, 1500);
+    }
+    await runWorkers(rest, false);
+    if (token !== VOICE_PREP.token || !state.meta) return;
+  }
+  // one quiet retry for what failed, only when some audio did buffer
+  // (a slow/flaky link); nothing buffered means the link is down.
+  if (failedSet.size && audioReady > 0 && netOnline() && token === VOICE_PREP.token) {
+    await sleep(4000);
+    if (token !== VOICE_PREP.token) return;
+    consecFail = 0;
+    await runWorkers(Array.from(failedSet), false);
+    if (token !== VOICE_PREP.token || !state.meta) return;
+  }
+  const failed = Array.from(failedSet);
   if (!showBar) return failed.length === 0;
   if (!failed.length) {
     setDlMessage(langDisplayName(lang) + ' voice ready — Chapter ' + (chIdx + 1));
     setTimeout(() => { if (token === VOICE_PREP.token) hideDlBar(); }, 1200);
+  } else if (!netOnline() || audioReady === 0) {
+    setDlMessage('Network unavailable — ' + ready + ' of ' + total + ' ready. The voice will load when the connection returns.', (ready / total) * 100);
+    armNetResume();
+    setTimeout(() => { if (token === VOICE_PREP.token) hideDlBar(); }, 5000);
   } else {
-    // HONEST failure state: never claim "ready" when it is not. The bar
-    // stays visible at the true % so the user SEES the download did not
-    // finish — the remaining sentences download when he listens.
-    setDlMessage(langDisplayName(lang) + ' voice: ' + ready + ' of ' + total + ' downloaded — connection is slow or offline. The rest will download when you listen.', (ready / total) * 100);
+    setDlMessage(langDisplayName(lang) + ' voice: ' + ready + ' of ' + total + ' downloaded — connection is slow. The rest will download when you listen.', (ready / total) * 100);
   }
   return failed.length === 0;
 }
@@ -3454,6 +3532,19 @@ async function speakCurrent() {
       toast('Voice needs one download — connect to the internet once, then it works offline.');
       return;
     }
+    if (!netOnline()) {
+      // v3.8.1: offline is not "unspeakable" — pause HERE (never burn
+      // through sentences), say so plainly, resume on reconnect. This
+      // is also the feedback when narration reaches the end of the
+      // loaded chapters' audio with no connection to load more.
+      console.warn('Narration paused — network unavailable', err);
+      state.speaking = false;
+      offlineStoppedNarration = true;
+      armNetResume();
+      stopNarration(true);
+      toast('Network unavailable — connect to continue listening. Reading works offline.');
+      return;
+    }
     console.warn('Skipping unspeakable sentence', state.sentenceIndex, err);
     NEURAL.consecFail = (NEURAL.consecFail || 0) + 1;
     if (NEURAL.consecFail >= MAX_CONSEC_FAIL) {
@@ -3765,20 +3856,43 @@ async function startPreload() {
     // open target is chapter 2 (intro) — so front-matter chapters 0 (Cover)
     // and 1 (title page), both kind `front`, were NEVER cached and steady
     // state was 19/21, never 21/21. Start at 0 so every chapter is cached.
-    let next = 0;
+    // v3.8.1: cache chapter by chapter outward from where the reader
+    // actually is — current chapter first, then forward, then earlier
+    // chapters — so a resumed book's upcoming chapters are ready first.
+    const order = [];
+    for (let i = state.currentChapter; i < state.chapters.length; i++) order.push(i);
+    for (let i = 0; i < state.currentChapter; i++) order.push(i);
     const done = await idbCountChapters(state.meta.id).catch(() => 0);
     state.cacheCount = done;
     updateCacheInfo();
-    while (next < state.chapters.length) {
+    for (const next of order) {
       const cached = await idbGet('chapters', state.meta.id + '::' + next).catch(() => null);
       if (!cached) await loadChapterText(next).catch(() => null);
       state.cacheCount = await idbCountChapters(state.meta.id).catch(() => state.cacheCount + 1);
       updateCacheInfo();
-      next++;
       await sleep(30);
       if (!state.meta) break;
     }
   } finally { state.preloadBusy = false; }
+}
+
+/* v3.8.1: offline readiness the user can SEE — which caches actually
+   hold the app shell and fonts right now. Checked fresh each time
+   Settings opens; never a stale claim. */
+async function refreshOfflineDiag() {
+  const elx = $('#offlineDiag');
+  if (!elx) return;
+  try {
+    if (!window.caches) { elx.textContent = 'Offline status: cache storage unavailable in this browser'; return; }
+    const names = await caches.keys();
+    const shell = names.find(n => n.indexOf('app-shell-') === 0);
+    let shellCount = 0, fontCount = 0;
+    if (shell) shellCount = (await (await caches.open(shell)).keys()).length;
+    if (names.indexOf('fonts-v1') >= 0) fontCount = (await (await caches.open('fonts-v1')).keys()).length;
+    elx.textContent = 'Offline status: ' + (shell ? 'app shell cached (' + shellCount + ' files)' : 'app shell not cached yet')
+      + ' · fonts ' + (fontCount ? 'cached (' + fontCount + ')' : 'not cached yet')
+      + ' · ' + (netOnline() ? 'online' : 'offline now');
+  } catch (e) { elx.textContent = 'Offline status: could not check caches'; }
 }
 
 /* ---------------- bookmarks ---------------- */
@@ -4621,8 +4735,8 @@ function wire() {
   // v3.4 (fix D): the exit button is the way OUT of focus mode — the ⛶
   // button is in the hidden header, so without this there was no exit.
   $('#btnFocusExit').onclick = focusExit;
-  $('#btnReaderSettings').onclick = () => $('#settingsSheet').classList.remove('hidden');
-  $('#btnHomeSettings').onclick = () => $('#settingsSheet').classList.remove('hidden');
+  $('#btnReaderSettings').onclick = () => { $('#settingsSheet').classList.remove('hidden'); refreshOfflineDiag(); };
+  $('#btnHomeSettings').onclick = () => { $('#settingsSheet').classList.remove('hidden'); refreshOfflineDiag(); };
   $('#btnSettingsClose').onclick = () => $('#settingsSheet').classList.add('hidden');
   $('#settingsSheet').addEventListener('click', ev => { if (ev.target.id === 'settingsSheet') ev.target.classList.add('hidden'); });
   $('#btnMoodMenu').onclick = openMoodMenu;

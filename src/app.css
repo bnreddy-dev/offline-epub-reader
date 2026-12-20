@@ -271,6 +271,7 @@ body.high-contrast[data-theme="dark"] { --text: #fff; --bg: #000; }
 .sheet-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }
 .set-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 11px 0; border-bottom: 1px solid var(--border); }
 .set-row select, .set-row input[type="range"] { max-width: 55%; }
+input[type="range"] { accent-color: var(--accent); }
 .set-row select { padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); }
 /* v3.4 (fix f): the genre is auto-detected from the book — shown read-only,
    never picked. */
