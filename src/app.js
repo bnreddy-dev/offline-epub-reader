@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.4';
+const APP_VERSION = '3.10.5';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1750,14 +1750,16 @@ function devicePlayPart(text, voice, rate, token) {
     for (const w of words) { starts.push(acc); acc += w.length + 1; }
     const u = new SpeechSynthesisUtterance(text);
     if (voice) { u.voice = voice; u.lang = voice.lang; }
-    u.rate = clamp(rate || 1, 0.5, 2.5);
+    u.rate = clamp((rate || 1) * 0.85, 0.5, 2.5); // v3.10.5: device voices run fast — 1x now feels like natural reading pace
     u.pitch = 1;
     let done = false;
     const keepAlive = setInterval(() => {
       if (token !== NEURAL.playToken) { clearInterval(keepAlive); return; }
       try { if (speechSynthesis.speaking && !speechSynthesis.paused) speechSynthesis.resume(); } catch (e) {}
     }, 10000);
-    const finish = (ok) => { if (done) return; done = true; clearInterval(keepAlive); resolve(ok); };
+    const finish = (ok) => { if (done) return; done = true; clearInterval(keepAlive); clearTimeout(watchdog); resolve(ok); };
+    // Android speechSynthesis sometimes never fires onend — never hang narration.
+    const watchdog = setTimeout(() => { try { speechSynthesis.cancel(); } catch (e) {} finish(false); }, Math.max(10000, (text.length / 10) * 2500));
     u.onboundary = (e) => {
       if (token !== NEURAL.playToken || e.charIndex == null) return;
       let idx = 0;
@@ -3500,8 +3502,17 @@ function splitOversizedNodes(content, pageH) {
   // second pass: a chunk still too tall (one giant sentence) → word-split it
   paraElements().forEach(n => { if (outerH(n) > pageH) wordSplitNode(n, pageH); });
 }
+let LAST_PAGINATE_KEY = '';
 function paginate() {
   const content = $('#pageContent');
+  // v3.10.5: re-pagination rebuilds and measures the whole chapter —
+  // skip it when page size, type settings and chapter are unchanged.
+  try {
+    const fw0 = $('#flipWrap');
+    const key = [fw0 ? fw0.clientWidth : 0, fw0 ? fw0.clientHeight : 0, settings.fontSize, settings.lineSpacing, settings.font, settings.align, state.currentChapter, perView(), state.pageNodes ? state.pageNodes.length : 0].join('|');
+    if (key === LAST_PAGINATE_KEY && state.pages && state.pages.length) return;
+    LAST_PAGINATE_KEY = key;
+  } catch (e) {}
   // v3.2: the layout mode (one/two panels) sets the page WIDTH — it must be
   // applied BEFORE measuring, or every height is measured at the wrong width.
   applyPageLayout();
@@ -3594,6 +3605,29 @@ function fillPageContent(contentEl, pageIdx) {
 /* Paint pages idx (and idx+1 in two-page mode) into the panels. Also
    re-attaches narration-follow when the shown spread holds the sentence
    being read, and rebuilds the speaking highlight on the newly shown page. */
+/* v3.10.5: cap decoded image size — full-resolution book images
+   (often 2000px+) hold large bitmaps in phone memory. Downscale
+   once to at most 1000px wide; visually identical on a phone page. */
+function tamePageImages(root) {
+  if (!root) return;
+  root.querySelectorAll('img').forEach(img => {
+    try {
+      img.decoding = 'async';
+      if (img.dataset.tamed) return;
+      const fix = () => {
+        try {
+          if (img.dataset.tamed || !img.naturalWidth || img.naturalWidth <= 1000) { img.dataset.tamed = '1'; return; }
+          const scale = 1000 / img.naturalWidth;
+          const c = document.createElement('canvas');
+          c.width = 1000; c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          c.toBlob(b => { if (b) { img.src = URL.createObjectURL(b); } img.dataset.tamed = '1'; }, 'image/jpeg', 0.85);
+        } catch (e) { img.dataset.tamed = '1'; }
+      };
+      if (img.complete) fix(); else img.addEventListener('load', fix, { once: true });
+    } catch (e) {}
+  });
+}
 function paintPages(idx) {
   const pv = perView();
   const content = $('#pageContent'), content2 = $('#pageContent2');
@@ -3603,6 +3637,7 @@ function paintPages(idx) {
   if (content) content.lang = lang;
   if (content2) content2.lang = lang;
   state.currentPage = idx;
+  tamePageImages(content); tamePageImages(content2);
   fillPageContent(content, idx);
   if (pv === 2) fillPageContent(content2, idx + 1);
   else content2.innerHTML = '';
@@ -3665,7 +3700,7 @@ function showPage(idx, instant, manual) {
   const dir = idx > state.currentPage ? 1 : -1;
   // v3.1: the 3D curl can be switched off in Settings ("Use 3D effect for
   // page turning") — off means a plain swap (no leaf).
-  if (settings.page3d === false) { paintPages(idx); return; }
+  if (settings.page3d === false || deviceClass() === 'phone') { paintPages(idx); return; } // v3.10.5: 3D curl off on phones
   const turning = dir > 0 ? (pv === 2 ? $('#pageNext') : $('#pageCurrent')) : $('#pageCurrent');
   const leaf = buildTurnLeaf(turning, dir);
   if (pv === 2 && dir < 0) leaf.classList.add('spine-right'); // back over the spine, not the outer edge
@@ -5559,7 +5594,7 @@ function wire() {
         crossChapter = dir > 0 ? nextNarratableChapter(state.currentChapter + 1) : prevNarratableChapter(state.currentChapter - 1);
         if (crossChapter == null) { drag = { dead: true }; return; }
       }
-      if (settings.page3d === false) { drag = { dead: true }; return; } // 3D off: plain swipe on release
+      if (settings.page3d === false || deviceClass() === 'phone') { drag = { dead: true }; return; } // 3D off: plain swipe on release
       const turning = dir > 0 ? (perView() === 2 ? $('#pageNext') : $('#pageCurrent')) : $('#pageCurrent');
       const leaf = buildTurnLeaf(turning, dir);
       if (perView() === 2 && dir < 0) leaf.classList.add('spine-right');
@@ -5647,7 +5682,14 @@ function wire() {
     }
     drag = null; swipeX = null; swipeY = null;
   });
-  window.addEventListener('resize', () => { if (state.meta && settings.direction === 'horizontal') paginate(); if (state.meta) scheduleSettle(); });
+  let resizeT = null, lastWinW = window.innerWidth, lastWinH = window.innerHeight;
+  window.addEventListener('resize', () => {
+    const dw = Math.abs(window.innerWidth - lastWinW), dh = Math.abs(window.innerHeight - lastWinH);
+    lastWinW = window.innerWidth; lastWinH = window.innerHeight;
+    if (dw < 2 && dh < 150) return; // mobile URL-bar show/hide — not a real resize
+    clearTimeout(resizeT);
+    resizeT = setTimeout(() => { if (state.meta && settings.direction === 'horizontal') paginate(); if (state.meta) scheduleSettle(); }, 200);
+  });
 
   /* ================= v3.1 wiring ================= */
   // Contents drawer tabs: Chapters / Bookmarks / Notes.

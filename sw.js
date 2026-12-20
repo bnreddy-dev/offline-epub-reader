@@ -20,7 +20,7 @@ const CACHE = 'gtts-v3';
    v3.6.5 (U): SHELL_CACHE bumped to app-shell-v3. The cache name is also
    the per-release key for the cache-busted shell fetch (see below) — it is
    bumped every release, so one name change covers both. */
-const SHELL_CACHE = 'app-shell-v27';
+const SHELL_CACHE = 'app-shell-v28';
 /* v3.8: offline-complete runtime caches. Fonts (Google Fonts CSS + woff2)
    and the Kokoro CDN module graph (jsdelivr) are cache-first so that after
    ONE online load, Telugu text shaping and the English voice module work
@@ -139,6 +139,9 @@ async function trimCache() {
    GitHub Pages cannot set COOP/COEP headers; the service worker
    adds them to same-origin responses instead. */
 function withIsolationHeaders(res) {
+  return res; // v3.10.5: cross-origin isolation no longer needed (no WASM threads) — it only added process/memory overhead on phones
+  // eslint-disable-next-line no-unreachable
+  if (false) {
   try {
     const headers = new Headers(res.headers);
     headers.set('Cross-Origin-Opener-Policy', 'same-origin');
@@ -246,4 +249,5 @@ self.addEventListener('message', event => {
   if (event.data.type === 'clear-tts') {
     event.waitUntil(caches.delete(CACHE));
   }
-});
+});}
+
