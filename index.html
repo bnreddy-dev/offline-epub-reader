@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f6efdd">
+<meta name="theme-color" content="#f5eedd">
 <meta name="description" content="Read or listen to any EPUB or PDF — fully offline, free, private. Natural read-aloud in Telugu, Hindi & English.">
 <!-- v3.6: installable PWA + rich link preview -->
 <link rel="manifest" href="manifest.json">
@@ -41,41 +41,54 @@
    black font on dark background. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
-  --radius: 12px;
+  --radius: 14px;
   --tap: 44px;
 }
-/* Theme: book page (warm cream/peach paper, full-bleed like a real book page) — 60% paper, 30% surface, 10% terracotta accent */
+/* Palette system (v3.8, from the UI/UX learnings file, 21 rules):
+   60-30-10 per theme — 60% calm base (bg/desk), 30% surfaces+text,
+   10% ONE accent family (terracotta/amber) in every theme (rules 1,5,20).
+   WCAG outranks the ratio (rule 10): every text pair below measures
+   AA 4.5:1+ on its surface; the speaking-word colour clears 4.5:1 on
+   the speak highlight and is backed by background+bounce, never
+   colour-only (rule 13). No pure white bg (rule 21: #F7F7F7), no pure
+   black bg (rule 4: warm off-black ladder). Font pair (rule 9): serif
+   display (Georgia / Noto Serif Telugu) carries titles, humanist sans
+   (system-ui / Noto Sans Telugu) carries UI+reading — shared Noto
+   anchor for Telugu. */
+/* Theme: book page — warm cream paper, timeless/safe base (rule 17) */
 [data-theme="book"] {
-  --bg: #f3ead3; --surface: #fdf1d7; --surface2: #ece1c6;
-  --text: #2a241c; --muted: #7a6c55; --border: #ddd0b2;
+  --bg: #f5eedd; --surface: #fffaf0; --surface2: #efe4c8;
+  --text: #2a241c; --muted: #71634c; --border: #e3d5b8; /* muted darkened v3.8: 5.06:1 on bg, 5.62:1 on surface */
   --accent: #a34a16; --accent-text: #fffaf0;
-  --highlight: #ffe9a8; --speak: #ffdf8a; --word: #c07f1f;
+  --highlight: #ffe9a8; --speak: #ffdf8a; --word: #7c4d08; /* word darkened v3.8: was 2.57:1 on speak (fail), now 5.54:1 */
   --header-bg: #fbf5e4; --shadow: rgba(70,45,10,.14);
   --paper-shadow: 0 1px 2px rgba(70,45,10,.08), 0 8px 28px rgba(70,45,10,.12);
-  --desk: #c7b489; /* v3.2: the "desk" around the page — clearly darker than the paper */
+  --desk: #d8c69a; /* v3.2: the "desk" around the page — clearly darker than the paper */
 }
-/* Theme: white — clean, airy, refined blue accent */
+/* Theme: white — clean, airy, terracotta accent (one palette family, v3.8) */
 [data-theme="white"] {
-  --bg: #ffffff; --surface: #ffffff; --surface2: #e9e9e6; /* v3.6.4 (F76): --bg was #f4f4f2 light grey — the home screen then looked like the theme had reset after reload; "White" must read white everywhere, not only on the reader paper */
+  --bg: #f7f7f7; --surface: #ffffff; --surface2: #e9e9e6; /* v3.8 rule 21: near-white bg so white cards still read as surfaces; #F7F7F7 is the closest-to-white step */ /* v3.6.4 (F76): --bg was #f4f4f2 light grey — the home screen then looked like the theme had reset after reload; "White" must read white everywhere, not only on the reader paper */
   --text: #191919; --muted: #616161; --border: #dcdcd8;
-  --accent: #155e9e; --accent-text: #ffffff;
-  --highlight: #fff3a3; --speak: #ffe98a; --word: #155e9e;
+  --accent: #a34a16; --accent-text: #fffaf0; /* v3.8: one accent family (terracotta/amber) across all themes — the old blue broke the brand palette */
+  --highlight: #fff3a3; --speak: #ffe98a; --word: #a34a16;
   --header-bg: #ffffff; --shadow: rgba(0,0,0,.10);
   --paper-shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 28px rgba(0,0,0,.10);
-  --desk: #ffffff; /* v3.6.5: the "desk" around the page — was #d2d2cf (light grey RGB 210,210,207), which is exactly the grey the v3.6.4 live test measured in the reader after reload. v3.6.4 fixed only --bg (home); the reader desk is var(--desk), not var(--bg). "White" must read white in the reader too, not only on home */
+  --desk: #f7f7f7; /* v3.8: matches near-white bg (rule 21); the white page stays distinct via border+shadow. v3.6.5: the "desk" around the page — was #d2d2cf (light grey RGB 210,210,207), which is exactly the grey the v3.6.4 live test measured in the reader after reload. v3.6.4 fixed only --bg (home); the reader desk is var(--desk), not var(--bg). "White" must read white in the reader too, not only on home */
 }
 /* Theme: dark — warm charcoal, warm light text (never black font on dark bg) */
 [data-theme="dark"] {
   --bg: #171310; --surface: #221d18; --surface2: #2e2822;
   --text: #f0e9db; --muted: #a89c87; --border: #3d362d;
   --accent: #e0a458; --accent-text: #1c150e;
-  --highlight: #4d3d17; --speak: #6b5518; --word: #e0a458;
+  --highlight: #4d3d17; --speak: #6b5518; --word: #ffd98a; /* word lightened v3.8: was 3.27:1 on speak, now 5.29:1 */
   --header-bg: #1d1813; --shadow: rgba(0,0,0,.5);
   --paper-shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 28px rgba(0,0,0,.45);
   --desk: #0c0908; /* v3.2: the "desk" around the page */
 }
 html, body { height: 100%; }
 body {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
   margin: 0; /* v3.2: the global * reset at the top of this file is dead
      (a malformed comment swallows it — see FAILURE_LOG F26), so the UA
      8px body margin survived and pushed the audio bar 8px below the
@@ -140,7 +153,7 @@ button:active { transform: scale(.97); }
 .voice-status { color: var(--accent); font-weight: 600; }
 
 /* ---------- Reader ---------- */
-.reader-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 8px; background: var(--header-bg); border-bottom: 1px solid var(--border); padding: 9px 12px; box-shadow: 0 1px 3px var(--shadow); }
+.reader-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 8px; background: var(--header-bg); border-bottom: 1px solid var(--border); padding: calc(9px + env(safe-area-inset-top)) 12px 9px; box-shadow: 0 1px 3px var(--shadow); }
 .header-book { flex: 1; min-width: 0; }
 .hdr-title { font-family: Georgia, "Times New Roman", "Noto Serif Telugu", serif; font-weight: 700; font-size: 17px; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hdr-author { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -270,7 +283,7 @@ body.high-contrast[data-theme="dark"] { --text: #fff; --bg: #000; }
 .play-below { display: block; width: calc(100% - 32px); max-width: 420px; margin: 12px auto 4px; background: var(--accent); color: var(--accent-text); border-radius: 999px; min-height: 50px; font-weight: 700; font-size: 16px; box-shadow: 0 2px 10px var(--shadow); }
 
 /* ---------- Audio bar ---------- */
-.audio-bar { display: flex; align-items: center; gap: 8px; background: var(--header-bg); border-top: 1px solid var(--border); padding: 9px 12px; }
+.audio-bar { display: flex; align-items: center; gap: 8px; background: var(--header-bg); border-top: 1px solid var(--border); padding: 9px 12px calc(9px + env(safe-area-inset-bottom)); }
 .play-btn { width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-size: 22px; flex-shrink: 0; box-shadow: 0 3px 12px var(--shadow); }
 .abtn { min-width: var(--tap); height: var(--tap); border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); font-size: 14px; padding: 0 6px; }
 .ab-mid { flex: 1; min-width: 0; }
@@ -822,8 +835,9 @@ body.focus-mode .focus-exit-btn { display: inline-flex; }
         <select id="setSleepDefault"><option value="0" data-i18n="off">Off</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select>
       </label>
       <div class="set-row"><span data-i18n="sleepTimer">Sleep timer</span><button id="btnSleep" class="mini-btn">⏱ Set timer</button></div>
+      <div class="set-note" id="edgeDiag">Edge status: not tried yet this session</div>
       <div class="set-note" id="kokoroNote">Voices in your browser — Kokoro for English, Microsoft Edge neural voices for Telugu and Hindi (Google voice as backup). No device voice or install is needed.</div>
-      <div class="set-note" id="appVersion">Version 3.7.1</div>
+      <div class="set-note" id="appVersion">Version 3.8.0</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -971,7 +985,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.7.1';
+const APP_VERSION = '3.8.0';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1547,6 +1561,7 @@ self.onmessage = async function (e) {
   try {
     if (d.type === 'load') {
       var mod = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
+      try { if (mod.env) mod.env.useBrowserCache = true; } catch (e) {}
       model = await mod.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
         dtype: 'q8', device: 'wasm',
         // v3.6.2 (F58): forward file + normalized progress (0-1) AND
@@ -1681,6 +1696,7 @@ async function ensureKokoro(progressCb) {
   if (!NEURAL.status || NEURAL.status.indexOf('Preparing') !== 0) setNeuralStatus('Downloading Kokoro voice… (one-time, about 90 MB)', 'en');
   NEURAL.kokoroLoading = (async () => {
     const mod = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
+    try { if (mod.env) mod.env.useBrowserCache = true; } catch (e) {}
     const KokoroTTS = mod.KokoroTTS;
     const device = (typeof navigator !== 'undefined' && navigator.gpu) ? 'webgpu' : 'wasm';
     const tts = await KokoroTTS.from_pretrained(KOKORO_MODEL, {
@@ -2035,6 +2051,17 @@ const EDGE_CHUNK_CHARS = 350;
 const EDGE_BASE_LIFT = 1.30;
 let edgeToastShown = false;
 let edgeFallbackToastShown = false;
+/* v3.8: Edge circuit breaker. The 2026-12-20 live test showed every
+   sentence re-attempting a failing Edge handshake before falling back,
+   which put synthesis gaps between sentences and broke speed scaling.
+   After a failure, skip Edge network attempts for 5 minutes (cached
+   Edge audio still plays); the next attempt after that re-tests it. */
+let edgeDownUntil = 0;
+function edgeDiag(msg) {
+  window.__edgeTtsDiag = msg;
+  const el = document.getElementById('edgeDiag');
+  if (el) el.textContent = msg;
+}
 const EDGE_CACHE = 'edge-tts-v1';
 const EDGE_VOICES = {
   te: { lang: 'te-IN', female: 'te-IN-ShrutiNeural', male: 'te-IN-MohanNeural' },
@@ -2051,7 +2078,9 @@ function edgeGecVersion() {
   try {
     const ua = navigator.userAgent || '';
     const m = ua.match(/Edg\/(\d+\.\d+\.\d+\.\d+)/) || ua.match(/Chrome\/(\d+\.\d+\.\d+\.\d+)/);
-    if (m) return m[1];
+    // Headless Chromium reports e.g. 143.0.0.0 — not a real build number,
+    // and the service rejects versions that disagree with the browser.
+    if (m && !/\.0\.0\.0$/.test(m[1])) return m[1];
   } catch (e) {}
   return EDGE_FALLBACK_VERSION;
 }
@@ -2123,12 +2152,27 @@ async function edgeSynthesizeChunk(text, lang, cancelled, synthRate) {
   const ratePct = Math.max(-50, Math.min(100, Math.round(((synthRate || 1) - 1) * 100)));
   const cached = await edgeCacheGet(text, voice, ratePct);
   if (cached) return cached;
+  if (Date.now() < edgeDownUntil) throw new Error('Edge TTS paused after a failure (circuit breaker)');
+  try {
+    return await edgeSynthesizeChunkOnce(text, lang, cancelled, synthRate, voice, ratePct, edgeGecVersion());
+  } catch (e) {
+    // One retry with the known-good fallback version: a version-mismatch
+    // rejection closes before open, and the retry distinguishes that
+    // from a hard refusal. Cancelled is never retried.
+    const msg = (e && e.message) || '';
+    if (msg !== 'cancelled' && edgeGecVersion() !== EDGE_FALLBACK_VERSION && /closed|failed|timed out/.test(msg)) {
+      return await edgeSynthesizeChunkOnce(text, lang, cancelled, synthRate, voice, ratePct, EDGE_FALLBACK_VERSION);
+    }
+    throw e;
+  }
+}
+async function edgeSynthesizeChunkOnce(text, lang, cancelled, synthRate, voice, ratePct, gecVersion) {
   const v = EDGE_VOICES[langCode(lang)] || EDGE_VOICES.te;
   const connId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).replace(/-/g, '');
   const url = EDGE_WSS + '?Ocp-Apim-Subscription-Key=' + EDGE_TOKEN
     + '&ConnectionId=' + connId
     + '&Sec-MS-GEC=' + (await edgeSecMsGec())
-    + '&Sec-MS-GEC-Version=1-' + edgeGecVersion();
+    + '&Sec-MS-GEC-Version=1-' + gecVersion;
   const result = await new Promise((resolve, reject) => {
     let ws;
     try { ws = new WebSocket(url); } catch (e) { reject(e); return; }
@@ -2137,16 +2181,24 @@ async function edgeSynthesizeChunk(text, lang, cancelled, synthRate) {
     const words = [];
     let settled = false;
     const timer = setTimeout(() => finish(new Error('Edge TTS timed out')), EDGE_TIMEOUT_MS);
+    const openTimer = setTimeout(() => { if (!opened) finish(new Error('Edge TTS connection failed (no open in 8s)')); }, 8000);
+    let opened = false;
+    let stage = 'connecting';
     const cancelTimer = setInterval(() => { if (cancelled && cancelled()) finish(new Error('cancelled')); }, 250);
     function finish(err, val) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearTimeout(openTimer);
       clearInterval(cancelTimer);
+      if (err) edgeDiag('Edge status: failed at ' + stage + ' — ' + (err.message || err) + ' (version 1-' + gecVersion + ')');
+      else edgeDiag('Edge status: active (version 1-' + gecVersion + ')');
       try { ws.close(); } catch (e) {}
       if (err) reject(err); else resolve(val);
     }
     ws.onopen = () => {
+      opened = true;
+      stage = 'open, awaiting audio';
       const ts = edgeDateString(new Date(Date.now() + (edgeClockSkewMs || 0)));
       ws.send('X-Timestamp:' + ts + '\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n'
         + '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":false,"wordBoundaryEnabled":true},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}');
@@ -2170,6 +2222,8 @@ async function edgeSynthesizeChunk(text, lang, cancelled, synthRate) {
               }
             });
           } catch (e) { /* boundaries are an enhancement, not a requirement */ }
+        } else if (head.indexOf('Path:turn.start') >= 0) {
+          stage = 'turn started';
         } else if (head.indexOf('Path:turn.end') >= 0) {
           if (!chunks.length) { finish(new Error('Edge TTS sent no audio')); return; }
           finish(null, { blob: new Blob(chunks, { type: 'audio/mpeg' }), words });
@@ -2184,7 +2238,11 @@ async function edgeSynthesizeChunk(text, lang, cancelled, synthRate) {
       }
     };
     ws.onerror = () => finish(new Error('Edge TTS connection failed'));
-    ws.onclose = () => { if (chunks.length) finish(null, { blob: new Blob(chunks, { type: 'audio/mpeg' }), words }); else finish(new Error('Edge TTS closed without audio')); };
+    ws.onclose = ev => {
+      stage += ', close ' + (ev && ev.code ? ev.code : '?') + (ev && ev.reason ? ' ' + ev.reason : '');
+      if (chunks.length) finish(null, { blob: new Blob(chunks, { type: 'audio/mpeg' }), words });
+      else finish(new Error('Edge TTS closed without audio'));
+    };
   });
   edgeCachePut(text, voice, ratePct, result.blob, result.words);
   return result;
@@ -2292,6 +2350,7 @@ async function synthesizeNeural(text, lang, opts) {
     } catch (e) {
       if (opts.cancelled && opts.cancelled()) throw e;
       window.__edgeTtsLastResult = 'google-fallback';
+      edgeDownUntil = Date.now() + 5 * 60 * 1000;
       if (!edgeFallbackToastShown) { edgeFallbackToastShown = true; toast('Edge voice unavailable — Google voice in use'); }
       console.warn('Edge TTS unavailable — using the Google voice for this sentence:', e && e.message ? e.message : e);
     }
@@ -4767,7 +4826,7 @@ function defineWord(word) {
 /* ---------------- themes / fonts / direction ---------------- */
 function applyTheme() {
   document.body.dataset.theme = settings.theme;
-  document.querySelector('meta[name="theme-color"]').setAttribute('content', settings.theme === 'dark' ? '#141414' : settings.theme === 'white' ? '#ffffff' : '#f6efdd');
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', settings.theme === 'dark' ? '#171310' : settings.theme === 'white' ? '#f7f7f7' : '#f5eedd');
   // v3.1: sync the Lighting-tab theme swatches (white / cream / black)
   $$('#themeSwatches .swatch').forEach(b => b.classList.toggle('active', b.dataset.theme === settings.theme));
 }
@@ -5961,6 +6020,9 @@ async function init() {
   settings.uiLang = browserUiLang();
   applyI18n();
   applyTheme();
+  // v3.8: ask the browser to keep our caches/books (best-effort; prevents
+  // storage-pressure eviction so "loaded once" stays offline-ready).
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
   applyFont();
   applyLighting(); // v3.1: brightness / night light overlays
   const sd = $('#setDirection'); if (sd) sd.value = settings.direction;
@@ -5968,6 +6030,7 @@ async function init() {
   refreshGenreDisplay();
   const ss = $('#setSleepDefault'); if (ss) ss.value = String(settings.sleepDefault || 0);
   const sev2 = $('#setEdgeVoice'); if (sev2) sev2.value = settings.edgeVoice === 'male' ? 'male' : 'female';
+  edgeDiag(window.__edgeTtsDiag || 'Edge status: not tried yet this session');
   const sm = $('#setMoodFollow'); if (sm) sm.checked = !!settings.moodFollow;
   const sl = $('#setLargeText'); if (sl) sl.checked = !!settings.largeText;
   const sh = $('#setHighContrast'); if (sh) sh.checked = !!settings.highContrast;

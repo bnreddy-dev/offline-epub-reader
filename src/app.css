@@ -8,41 +8,54 @@
    black font on dark background. */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 :root {
-  --radius: 12px;
+  --radius: 14px;
   --tap: 44px;
 }
-/* Theme: book page (warm cream/peach paper, full-bleed like a real book page) — 60% paper, 30% surface, 10% terracotta accent */
+/* Palette system (v3.8, from the UI/UX learnings file, 21 rules):
+   60-30-10 per theme — 60% calm base (bg/desk), 30% surfaces+text,
+   10% ONE accent family (terracotta/amber) in every theme (rules 1,5,20).
+   WCAG outranks the ratio (rule 10): every text pair below measures
+   AA 4.5:1+ on its surface; the speaking-word colour clears 4.5:1 on
+   the speak highlight and is backed by background+bounce, never
+   colour-only (rule 13). No pure white bg (rule 21: #F7F7F7), no pure
+   black bg (rule 4: warm off-black ladder). Font pair (rule 9): serif
+   display (Georgia / Noto Serif Telugu) carries titles, humanist sans
+   (system-ui / Noto Sans Telugu) carries UI+reading — shared Noto
+   anchor for Telugu. */
+/* Theme: book page — warm cream paper, timeless/safe base (rule 17) */
 [data-theme="book"] {
-  --bg: #f3ead3; --surface: #fdf1d7; --surface2: #ece1c6;
-  --text: #2a241c; --muted: #7a6c55; --border: #ddd0b2;
+  --bg: #f5eedd; --surface: #fffaf0; --surface2: #efe4c8;
+  --text: #2a241c; --muted: #71634c; --border: #e3d5b8; /* muted darkened v3.8: 5.06:1 on bg, 5.62:1 on surface */
   --accent: #a34a16; --accent-text: #fffaf0;
-  --highlight: #ffe9a8; --speak: #ffdf8a; --word: #c07f1f;
+  --highlight: #ffe9a8; --speak: #ffdf8a; --word: #7c4d08; /* word darkened v3.8: was 2.57:1 on speak (fail), now 5.54:1 */
   --header-bg: #fbf5e4; --shadow: rgba(70,45,10,.14);
   --paper-shadow: 0 1px 2px rgba(70,45,10,.08), 0 8px 28px rgba(70,45,10,.12);
-  --desk: #c7b489; /* v3.2: the "desk" around the page — clearly darker than the paper */
+  --desk: #d8c69a; /* v3.2: the "desk" around the page — clearly darker than the paper */
 }
-/* Theme: white — clean, airy, refined blue accent */
+/* Theme: white — clean, airy, terracotta accent (one palette family, v3.8) */
 [data-theme="white"] {
-  --bg: #ffffff; --surface: #ffffff; --surface2: #e9e9e6; /* v3.6.4 (F76): --bg was #f4f4f2 light grey — the home screen then looked like the theme had reset after reload; "White" must read white everywhere, not only on the reader paper */
+  --bg: #f7f7f7; --surface: #ffffff; --surface2: #e9e9e6; /* v3.8 rule 21: near-white bg so white cards still read as surfaces; #F7F7F7 is the closest-to-white step */ /* v3.6.4 (F76): --bg was #f4f4f2 light grey — the home screen then looked like the theme had reset after reload; "White" must read white everywhere, not only on the reader paper */
   --text: #191919; --muted: #616161; --border: #dcdcd8;
-  --accent: #155e9e; --accent-text: #ffffff;
-  --highlight: #fff3a3; --speak: #ffe98a; --word: #155e9e;
+  --accent: #a34a16; --accent-text: #fffaf0; /* v3.8: one accent family (terracotta/amber) across all themes — the old blue broke the brand palette */
+  --highlight: #fff3a3; --speak: #ffe98a; --word: #a34a16;
   --header-bg: #ffffff; --shadow: rgba(0,0,0,.10);
   --paper-shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 28px rgba(0,0,0,.10);
-  --desk: #ffffff; /* v3.6.5: the "desk" around the page — was #d2d2cf (light grey RGB 210,210,207), which is exactly the grey the v3.6.4 live test measured in the reader after reload. v3.6.4 fixed only --bg (home); the reader desk is var(--desk), not var(--bg). "White" must read white in the reader too, not only on home */
+  --desk: #f7f7f7; /* v3.8: matches near-white bg (rule 21); the white page stays distinct via border+shadow. v3.6.5: the "desk" around the page — was #d2d2cf (light grey RGB 210,210,207), which is exactly the grey the v3.6.4 live test measured in the reader after reload. v3.6.4 fixed only --bg (home); the reader desk is var(--desk), not var(--bg). "White" must read white in the reader too, not only on home */
 }
 /* Theme: dark — warm charcoal, warm light text (never black font on dark bg) */
 [data-theme="dark"] {
   --bg: #171310; --surface: #221d18; --surface2: #2e2822;
   --text: #f0e9db; --muted: #a89c87; --border: #3d362d;
   --accent: #e0a458; --accent-text: #1c150e;
-  --highlight: #4d3d17; --speak: #6b5518; --word: #e0a458;
+  --highlight: #4d3d17; --speak: #6b5518; --word: #ffd98a; /* word lightened v3.8: was 3.27:1 on speak, now 5.29:1 */
   --header-bg: #1d1813; --shadow: rgba(0,0,0,.5);
   --paper-shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 28px rgba(0,0,0,.45);
   --desk: #0c0908; /* v3.2: the "desk" around the page */
 }
 html, body { height: 100%; }
 body {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
   margin: 0; /* v3.2: the global * reset at the top of this file is dead
      (a malformed comment swallows it — see FAILURE_LOG F26), so the UA
      8px body margin survived and pushed the audio bar 8px below the
@@ -107,7 +120,7 @@ button:active { transform: scale(.97); }
 .voice-status { color: var(--accent); font-weight: 600; }
 
 /* ---------- Reader ---------- */
-.reader-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 8px; background: var(--header-bg); border-bottom: 1px solid var(--border); padding: 9px 12px; box-shadow: 0 1px 3px var(--shadow); }
+.reader-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 8px; background: var(--header-bg); border-bottom: 1px solid var(--border); padding: calc(9px + env(safe-area-inset-top)) 12px 9px; box-shadow: 0 1px 3px var(--shadow); }
 .header-book { flex: 1; min-width: 0; }
 .hdr-title { font-family: Georgia, "Times New Roman", "Noto Serif Telugu", serif; font-weight: 700; font-size: 17px; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hdr-author { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -237,7 +250,7 @@ body.high-contrast[data-theme="dark"] { --text: #fff; --bg: #000; }
 .play-below { display: block; width: calc(100% - 32px); max-width: 420px; margin: 12px auto 4px; background: var(--accent); color: var(--accent-text); border-radius: 999px; min-height: 50px; font-weight: 700; font-size: 16px; box-shadow: 0 2px 10px var(--shadow); }
 
 /* ---------- Audio bar ---------- */
-.audio-bar { display: flex; align-items: center; gap: 8px; background: var(--header-bg); border-top: 1px solid var(--border); padding: 9px 12px; }
+.audio-bar { display: flex; align-items: center; gap: 8px; background: var(--header-bg); border-top: 1px solid var(--border); padding: 9px 12px calc(9px + env(safe-area-inset-bottom)); }
 .play-btn { width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: var(--accent-text); font-size: 22px; flex-shrink: 0; box-shadow: 0 3px 12px var(--shadow); }
 .abtn { min-width: var(--tap); height: var(--tap); border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); font-size: 14px; padding: 0 6px; }
 .ab-mid { flex: 1; min-width: 0; }

@@ -20,7 +20,16 @@ const CACHE = 'gtts-v3';
    v3.6.5 (U): SHELL_CACHE bumped to app-shell-v3. The cache name is also
    the per-release key for the cache-busted shell fetch (see below) — it is
    bumped every release, so one name change covers both. */
-const SHELL_CACHE = 'app-shell-v5';
+const SHELL_CACHE = 'app-shell-v6';
+/* v3.8: offline-complete runtime caches. Fonts (Google Fonts CSS + woff2)
+   and the Kokoro CDN module graph (jsdelivr) are cache-first so that after
+   ONE online load, Telugu text shaping and the English voice module work
+   with no network. The Kokoro model files themselves persist in
+   transformers.js's own browser cache; Edge/Google audio keeps its own
+   caches (edge-tts-v1 / gtts-v3). */
+const FONT_CACHE = 'fonts-v1';
+const CDN_CACHE = 'cdn-v1';
+const FONT_CSS_URL = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;500;700&family=Noto+Serif+Telugu:wght@400;600;700&display=swap';
 const SHELL_URLS = ['./', 'index.html', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png', 'og-banner.jpg', 'version.json'];
@@ -74,6 +83,21 @@ self.addEventListener('install', event => {
           if (res && res.ok) await cache.put(u, res);
         } catch (e) { /* best-effort: one missing file must not fail install */ }
       }));
+    } catch (e) { /* best-effort only */ }
+    // v3.8: precache the Telugu fonts at install — the page's first font
+    // fetch happens before this worker controls it, so runtime caching
+    // alone would leave a first-load-then-offline reader without fonts.
+    try {
+      const fc = await caches.open(FONT_CACHE);
+      const cssRes = await fetch(FONT_CSS_URL);
+      if (cssRes && cssRes.ok) {
+        const cssText = await cssRes.clone().text();
+        await fc.put(FONT_CSS_URL, cssRes);
+        const urls = Array.from(new Set((cssText.match(/https:\/\/fonts\.gstatic\.com[^)]+/g) || [])));
+        await Promise.all(urls.map(async u => {
+          try { const r = await fetch(u); if (r && r.ok) await fc.put(u, r); } catch (e) {}
+        }));
+      }
     } catch (e) { /* best-effort only */ }
   })());
 });
@@ -149,6 +173,23 @@ self.addEventListener('fetch', event => {
       }
     })());
     return;
+  }
+  // v3.8: fonts + Kokoro CDN modules — cache-first (offline-complete).
+  if (req.method === 'GET') {
+    let host = '';
+    try { host = new URL(req.url).hostname; } catch (e) {}
+    if (host === 'fonts.googleapis.com' || host === 'fonts.gstatic.com' || host === 'cdn.jsdelivr.net') {
+      const cacheName = host === 'cdn.jsdelivr.net' ? CDN_CACHE : FONT_CACHE;
+      event.respondWith((async () => {
+        const cache = await caches.open(cacheName);
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        const res = await fetch(req);
+        if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+        return res;
+      })());
+      return;
+    }
   }
   if (req.method !== 'GET' || !isTtsRequest(req)) return;
   event.respondWith((async () => {

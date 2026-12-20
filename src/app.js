@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.7.1';
+const APP_VERSION = '3.8.0';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -608,6 +608,7 @@ self.onmessage = async function (e) {
   try {
     if (d.type === 'load') {
       var mod = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
+      try { if (mod.env) mod.env.useBrowserCache = true; } catch (e) {}
       model = await mod.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {
         dtype: 'q8', device: 'wasm',
         // v3.6.2 (F58): forward file + normalized progress (0-1) AND
@@ -742,6 +743,7 @@ async function ensureKokoro(progressCb) {
   if (!NEURAL.status || NEURAL.status.indexOf('Preparing') !== 0) setNeuralStatus('Downloading Kokoro voice… (one-time, about 90 MB)', 'en');
   NEURAL.kokoroLoading = (async () => {
     const mod = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
+    try { if (mod.env) mod.env.useBrowserCache = true; } catch (e) {}
     const KokoroTTS = mod.KokoroTTS;
     const device = (typeof navigator !== 'undefined' && navigator.gpu) ? 'webgpu' : 'wasm';
     const tts = await KokoroTTS.from_pretrained(KOKORO_MODEL, {
@@ -1096,6 +1098,17 @@ const EDGE_CHUNK_CHARS = 350;
 const EDGE_BASE_LIFT = 1.30;
 let edgeToastShown = false;
 let edgeFallbackToastShown = false;
+/* v3.8: Edge circuit breaker. The 2026-12-20 live test showed every
+   sentence re-attempting a failing Edge handshake before falling back,
+   which put synthesis gaps between sentences and broke speed scaling.
+   After a failure, skip Edge network attempts for 5 minutes (cached
+   Edge audio still plays); the next attempt after that re-tests it. */
+let edgeDownUntil = 0;
+function edgeDiag(msg) {
+  window.__edgeTtsDiag = msg;
+  const el = document.getElementById('edgeDiag');
+  if (el) el.textContent = msg;
+}
 const EDGE_CACHE = 'edge-tts-v1';
 const EDGE_VOICES = {
   te: { lang: 'te-IN', female: 'te-IN-ShrutiNeural', male: 'te-IN-MohanNeural' },
@@ -1112,7 +1125,9 @@ function edgeGecVersion() {
   try {
     const ua = navigator.userAgent || '';
     const m = ua.match(/Edg\/(\d+\.\d+\.\d+\.\d+)/) || ua.match(/Chrome\/(\d+\.\d+\.\d+\.\d+)/);
-    if (m) return m[1];
+    // Headless Chromium reports e.g. 143.0.0.0 — not a real build number,
+    // and the service rejects versions that disagree with the browser.
+    if (m && !/\.0\.0\.0$/.test(m[1])) return m[1];
   } catch (e) {}
   return EDGE_FALLBACK_VERSION;
 }
@@ -1184,12 +1199,27 @@ async function edgeSynthesizeChunk(text, lang, cancelled, synthRate) {
   const ratePct = Math.max(-50, Math.min(100, Math.round(((synthRate || 1) - 1) * 100)));
   const cached = await edgeCacheGet(text, voice, ratePct);
   if (cached) return cached;
+  if (Date.now() < edgeDownUntil) throw new Error('Edge TTS paused after a failure (circuit breaker)');
+  try {
+    return await edgeSynthesizeChunkOnce(text, lang, cancelled, synthRate, voice, ratePct, edgeGecVersion());
+  } catch (e) {
+    // One retry with the known-good fallback version: a version-mismatch
+    // rejection closes before open, and the retry distinguishes that
+    // from a hard refusal. Cancelled is never retried.
+    const msg = (e && e.message) || '';
+    if (msg !== 'cancelled' && edgeGecVersion() !== EDGE_FALLBACK_VERSION && /closed|failed|timed out/.test(msg)) {
+      return await edgeSynthesizeChunkOnce(text, lang, cancelled, synthRate, voice, ratePct, EDGE_FALLBACK_VERSION);
+    }
+    throw e;
+  }
+}
+async function edgeSynthesizeChunkOnce(text, lang, cancelled, synthRate, voice, ratePct, gecVersion) {
   const v = EDGE_VOICES[langCode(lang)] || EDGE_VOICES.te;
   const connId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).replace(/-/g, '');
   const url = EDGE_WSS + '?Ocp-Apim-Subscription-Key=' + EDGE_TOKEN
     + '&ConnectionId=' + connId
     + '&Sec-MS-GEC=' + (await edgeSecMsGec())
-    + '&Sec-MS-GEC-Version=1-' + edgeGecVersion();
+    + '&Sec-MS-GEC-Version=1-' + gecVersion;
   const result = await new Promise((resolve, reject) => {
     let ws;
     try { ws = new WebSocket(url); } catch (e) { reject(e); return; }
@@ -1198,16 +1228,24 @@ async function edgeSynthesizeChunk(text, lang, cancelled, synthRate) {
     const words = [];
     let settled = false;
     const timer = setTimeout(() => finish(new Error('Edge TTS timed out')), EDGE_TIMEOUT_MS);
+    const openTimer = setTimeout(() => { if (!opened) finish(new Error('Edge TTS connection failed (no open in 8s)')); }, 8000);
+    let opened = false;
+    let stage = 'connecting';
     const cancelTimer = setInterval(() => { if (cancelled && cancelled()) finish(new Error('cancelled')); }, 250);
     function finish(err, val) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      clearTimeout(openTimer);
       clearInterval(cancelTimer);
+      if (err) edgeDiag('Edge status: failed at ' + stage + ' — ' + (err.message || err) + ' (version 1-' + gecVersion + ')');
+      else edgeDiag('Edge status: active (version 1-' + gecVersion + ')');
       try { ws.close(); } catch (e) {}
       if (err) reject(err); else resolve(val);
     }
     ws.onopen = () => {
+      opened = true;
+      stage = 'open, awaiting audio';
       const ts = edgeDateString(new Date(Date.now() + (edgeClockSkewMs || 0)));
       ws.send('X-Timestamp:' + ts + '\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n'
         + '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":false,"wordBoundaryEnabled":true},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}');
@@ -1231,6 +1269,8 @@ async function edgeSynthesizeChunk(text, lang, cancelled, synthRate) {
               }
             });
           } catch (e) { /* boundaries are an enhancement, not a requirement */ }
+        } else if (head.indexOf('Path:turn.start') >= 0) {
+          stage = 'turn started';
         } else if (head.indexOf('Path:turn.end') >= 0) {
           if (!chunks.length) { finish(new Error('Edge TTS sent no audio')); return; }
           finish(null, { blob: new Blob(chunks, { type: 'audio/mpeg' }), words });
@@ -1245,7 +1285,11 @@ async function edgeSynthesizeChunk(text, lang, cancelled, synthRate) {
       }
     };
     ws.onerror = () => finish(new Error('Edge TTS connection failed'));
-    ws.onclose = () => { if (chunks.length) finish(null, { blob: new Blob(chunks, { type: 'audio/mpeg' }), words }); else finish(new Error('Edge TTS closed without audio')); };
+    ws.onclose = ev => {
+      stage += ', close ' + (ev && ev.code ? ev.code : '?') + (ev && ev.reason ? ' ' + ev.reason : '');
+      if (chunks.length) finish(null, { blob: new Blob(chunks, { type: 'audio/mpeg' }), words });
+      else finish(new Error('Edge TTS closed without audio'));
+    };
   });
   edgeCachePut(text, voice, ratePct, result.blob, result.words);
   return result;
@@ -1353,6 +1397,7 @@ async function synthesizeNeural(text, lang, opts) {
     } catch (e) {
       if (opts.cancelled && opts.cancelled()) throw e;
       window.__edgeTtsLastResult = 'google-fallback';
+      edgeDownUntil = Date.now() + 5 * 60 * 1000;
       if (!edgeFallbackToastShown) { edgeFallbackToastShown = true; toast('Edge voice unavailable — Google voice in use'); }
       console.warn('Edge TTS unavailable — using the Google voice for this sentence:', e && e.message ? e.message : e);
     }
@@ -3828,7 +3873,7 @@ function defineWord(word) {
 /* ---------------- themes / fonts / direction ---------------- */
 function applyTheme() {
   document.body.dataset.theme = settings.theme;
-  document.querySelector('meta[name="theme-color"]').setAttribute('content', settings.theme === 'dark' ? '#141414' : settings.theme === 'white' ? '#ffffff' : '#f6efdd');
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', settings.theme === 'dark' ? '#171310' : settings.theme === 'white' ? '#f7f7f7' : '#f5eedd');
   // v3.1: sync the Lighting-tab theme swatches (white / cream / black)
   $$('#themeSwatches .swatch').forEach(b => b.classList.toggle('active', b.dataset.theme === settings.theme));
 }
@@ -5022,6 +5067,9 @@ async function init() {
   settings.uiLang = browserUiLang();
   applyI18n();
   applyTheme();
+  // v3.8: ask the browser to keep our caches/books (best-effort; prevents
+  // storage-pressure eviction so "loaded once" stays offline-ready).
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
   applyFont();
   applyLighting(); // v3.1: brightness / night light overlays
   const sd = $('#setDirection'); if (sd) sd.value = settings.direction;
@@ -5029,6 +5077,7 @@ async function init() {
   refreshGenreDisplay();
   const ss = $('#setSleepDefault'); if (ss) ss.value = String(settings.sleepDefault || 0);
   const sev2 = $('#setEdgeVoice'); if (sev2) sev2.value = settings.edgeVoice === 'male' ? 'male' : 'female';
+  edgeDiag(window.__edgeTtsDiag || 'Edge status: not tried yet this session');
   const sm = $('#setMoodFollow'); if (sm) sm.checked = !!settings.moodFollow;
   const sl = $('#setLargeText'); if (sl) sl.checked = !!settings.largeText;
   const sh = $('#setHighContrast'); if (sh) sh.checked = !!settings.highContrast;
