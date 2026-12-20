@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.2';
+const APP_VERSION = '3.10.3';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1090,6 +1090,10 @@ let kokoroWarmupPromise = null;
 // for the already-cached path; always cleared in a finally.
 let kokoroSilentLoad = false;
 async function warmUpKokoro() {
+  // v3.10.3: the heavy AI voice loads ONLY when the user chose it.
+  // Auto-warming it at app open crashed the phone renderer
+  // ("Aw, Snap!") even though the device voice was the default.
+  if (settings.enVoice !== 'natural') return false;
   if (NEURAL.kokoroWarmed) return true;
   if (kokoroWarmupPromise) return kokoroWarmupPromise;
   NEURAL.kokoroWarmupAttempts++;
@@ -5480,7 +5484,7 @@ function wire() {
   $('#setMoodFollow').addEventListener('change', ev => { settings.moodFollow = ev.target.checked; saveSettings(); setMood(state.mood); });
   $('#setSleepDefault').addEventListener('change', ev => { settings.sleepDefault = parseInt(ev.target.value, 10) || 0; saveSettings(); });
   const sev = $('#setEdgeVoice'); if (sev) sev.addEventListener('change', ev => { settings.edgeVoice = ev.target.value === 'male' ? 'male' : 'female'; saveSettings(); });
-  const sen = $('#setEnVoice'); if (sen) sen.addEventListener('change', ev => { settings.enVoice = ev.target.value; saveSettings(); cancelPrefetch(); if (state.meta && langCode(state.meta.language) === 'en') prepareVoiceForBook().catch(() => {}); });
+  const sen = $('#setEnVoice'); if (sen) sen.addEventListener('change', ev => { settings.enVoice = ev.target.value; saveSettings(); cancelPrefetch(); if (settings.enVoice !== 'natural') { try { if (NEURAL.kokoroWorker) NEURAL.kokoroWorker.terminate(); } catch (e) {} NEURAL.kokoroWorker = null; kokoroWorkerReady = null; NEURAL.kokoroWarmed = false; kokoroWarmupPromise = null; try { if (kokoroWorker2) kokoroWorker2.terminate(); } catch (e) {} kokoroWorker2 = null; kokoroWorker2Ready = null; } if (state.meta && langCode(state.meta.language) === 'en') prepareVoiceForBook().catch(() => {}); });
   const stv = $('#setTehiVoice'); if (stv) stv.addEventListener('change', ev => { settings.tehiVoice = ev.target.value; saveSettings(); cancelPrefetch(); if (state.meta && (langCode(state.meta.language) === 'te' || langCode(state.meta.language) === 'hi')) prepareVoiceForBook().catch(() => {}); });
   $('#setLargeText').addEventListener('change', ev => { settings.largeText = ev.target.checked; saveSettings(); applyFont(); });
   $('#setHighContrast').addEventListener('change', ev => { settings.highContrast = ev.target.checked; saveSettings(); applyFont(); });
@@ -6055,7 +6059,7 @@ async function init() {
     // time the book opens instead of "Preparing…" at Play.
     try {
       const hasEn = library.some(b => langCode(b.language || 'en') === 'en');
-      if (hasEn && netOnline()) {
+      if (hasEn && netOnline() && settings.enVoice === 'natural') { // v3.10.3: never auto-download the heavy voice for device-voice users
         setDlProgress('Downloading English voice', 0, 100, true);
         ensureKokoroWorker()
           .then(() => precacheKokoroVoice(neuralVoiceFor('en')).catch(() => {}))
