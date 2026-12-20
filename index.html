@@ -163,7 +163,7 @@ button:active { transform: scale(.97); }
    keep only Back, the title/author block, Chapters and Menu in the header;
    Theme / Focus / Bookmark / Note / Settings move into the ⋮ reader menu,
    where they stay reachable. Desktop is unchanged. */
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   #btnTheme, #btnFocus, #btnBookmark, #btnNote, #btnReaderSettings { display: none; }
 }
 .mood-strip { display: flex; align-items: center; gap: 8px; padding: 7px 14px; font-size: 13px; background: var(--surface); border-bottom: 1px solid var(--border); }
@@ -873,7 +873,7 @@ body.focus-mode .focus-exit-btn { display: inline-flex; }
       <div class="set-note" id="offlineDiag">Offline status: checking…</div>
       <div class="set-note" id="narrTiming">Last chapter timing: —</div>
       <div class="set-note" id="kokoroNote">Voices in your browser — Kokoro for English, Microsoft Edge neural voices for Telugu and Hindi (Google voice as backup). No device voice or install is needed.</div>
-      <div class="set-note" id="appVersion">Version 3.8.3</div>
+      <div class="set-note" id="appVersion">Version 3.8.4</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1021,7 +1021,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.8.3';
+const APP_VERSION = '3.8.4';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -3896,8 +3896,16 @@ function applyPageLayout() {
   const gap = 24; // spine gap between the two pages
   const availH = wrapH - 24;
   const availW = two ? (wrapW - 24 - gap) / 2 : wrapW - 24;
-  const w = Math.max(120, Math.min(availW, availH / PAGE_RATIO, 680));
-  const h = w * PAGE_RATIO;
+  // v3.8.4 (user screenshot, 2026-12-20): a strict 1:1.5 page floats
+  // small on tall phones — most of the screen was empty desk. The page
+  // now fills the available space with the ratio kept in a book-like
+  // band (1:1.3 to 1:1.9): tall screens get a taller page, wide short
+  // screens keep a paperback shape. Still one whole page per window,
+  // never scroll, paper edges and shadow unchanged.
+  let w = availW;
+  let h = Math.min(availH, w * 1.9);
+  if (h / w < 1.3) w = h / 1.3;
+  w = Math.max(120, w); h = Math.max(180, h);
   const top = Math.max(0, (wrapH - h) / 2);
   const left0 = two ? (wrapW - (2 * w + gap)) / 2 : (wrapW - w) / 2;
   const cur = $('#pageCurrent'), nxt = $('#pageNext');

@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.8.3';
+const APP_VERSION = '3.8.4';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -2907,8 +2907,16 @@ function applyPageLayout() {
   const gap = 24; // spine gap between the two pages
   const availH = wrapH - 24;
   const availW = two ? (wrapW - 24 - gap) / 2 : wrapW - 24;
-  const w = Math.max(120, Math.min(availW, availH / PAGE_RATIO, 680));
-  const h = w * PAGE_RATIO;
+  // v3.8.4 (user screenshot, 2026-12-20): a strict 1:1.5 page floats
+  // small on tall phones — most of the screen was empty desk. The page
+  // now fills the available space with the ratio kept in a book-like
+  // band (1:1.3 to 1:1.9): tall screens get a taller page, wide short
+  // screens keep a paperback shape. Still one whole page per window,
+  // never scroll, paper edges and shadow unchanged.
+  let w = availW;
+  let h = Math.min(availH, w * 1.9);
+  if (h / w < 1.3) w = h / 1.3;
+  w = Math.max(120, w); h = Math.max(180, h);
   const top = Math.max(0, (wrapH - h) / 2);
   const left0 = two ? (wrapW - (2 * w + gap)) / 2 : (wrapW - w) / 2;
   const cur = $('#pageCurrent'), nxt = $('#pageNext');

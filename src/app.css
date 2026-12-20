@@ -130,7 +130,7 @@ button:active { transform: scale(.97); }
    keep only Back, the title/author block, Chapters and Menu in the header;
    Theme / Focus / Bookmark / Note / Settings move into the ⋮ reader menu,
    where they stay reachable. Desktop is unchanged. */
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   #btnTheme, #btnFocus, #btnBookmark, #btnNote, #btnReaderSettings { display: none; }
 }
 .mood-strip { display: flex; align-items: center; gap: 8px; padding: 7px 14px; font-size: 13px; background: var(--surface); border-bottom: 1px solid var(--border); }
