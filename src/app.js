@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.9.7';
+const APP_VERSION = '3.9.8';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5777,6 +5777,55 @@ function showUpdatePopup(version) {
   const v = $('#updateVer'); if (v) v.textContent = version;
   pop.classList.remove('hidden');
 }
+/* v3.9.8 (user request): Hard refresh + Clear cache, actions run on
+   click. Hard refresh forces the newest service worker, drops the
+   cached app shell and reloads — books, place and settings untouched.
+   Clear cache deletes every downloadable cache (voice model, voices,
+   audio, fonts, modules, shell) EXCEPT the book store
+   (epubreader-books-v1) and IndexedDB/localStorage, so books,
+   bookmarks, notes and settings stay safe; voices simply download
+   once more on next use. */
+async function hardRefresh() {
+  const btn = $('#btnHardRefresh');
+  if (btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
+  try {
+    if (navigator.serviceWorker) {
+      const r = await navigator.serviceWorker.getRegistration().catch(() => null);
+      if (r) await Promise.race([r.update(), sleep(2000)]).catch(() => {});
+    }
+  } catch (e) {}
+  try {
+    if (window.caches) {
+      const names = await caches.keys();
+      await Promise.all(names.filter(n => n.indexOf('app-shell-') === 0).map(n => caches.delete(n)));
+    }
+  } catch (e) {}
+  const u = new URL(location.href);
+  u.searchParams.set('v', String(Date.now()));
+  location.href = u.toString();
+}
+async function clearAppCaches() {
+  const btn = $('#btnClearCache');
+  if (btn) { btn.disabled = true; btn.textContent = 'Clearing…'; }
+  try {
+    if (window.caches) {
+      const names = await caches.keys();
+      await Promise.all(names.filter(n => n !== BOOK_CACHE).map(n => caches.delete(n)));
+    }
+    saveLangDlState({});
+    cancelPrefetch();
+    if (NEURAL && NEURAL.prefetch) NEURAL.prefetch.clear();
+    VOICE_PREP.warmedChapters = new Set();
+    renderLangList();
+    updateCacheInfo();
+    refreshOfflineDiag();
+    toast('Cache cleared — books, place and settings are safe. Voices download once more when needed.');
+  } catch (e) {
+    toast('Cache could not be cleared in this browser.');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Clear cache'; btn.dataset.armed = ''; }
+  }
+}
 function doUpdateReload() {
   // v3.9.2: visible feedback + give the new service worker a moment
   // to activate before navigating, so one tap usually lands the
@@ -5831,6 +5880,14 @@ async function init() {
   const sev2 = $('#setEdgeVoice'); if (sev2) sev2.value = settings.edgeVoice === 'male' ? 'male' : 'female';
   const sen2 = $('#setEnVoice'); if (sen2) sen2.value = settings.enVoice === 'google' ? 'google' : 'natural';
   const bcu = $('#btnCheckUpdate'); if (bcu) bcu.onclick = () => { const ud = $('#updateDiag'); if (ud) ud.textContent = 'Checking…'; checkForUpdate().then(() => { const u2 = $('#updateDiag'); if (u2 && u2.textContent === 'Checking…') u2.textContent = 'Latest version: ' + APP_VERSION + ' (you are up to date)'; }); };
+  const bhr = $('#btnHardRefresh'); if (bhr) bhr.onclick = () => { hardRefresh(); };
+  const bcc = $('#btnClearCache');
+  if (bcc) bcc.onclick = () => {
+    if (bcc.dataset.armed === '1') { clearAppCaches(); return; }
+    bcc.dataset.armed = '1';
+    bcc.textContent = 'Tap again to confirm';
+    setTimeout(() => { if (bcc.dataset.armed === '1') { bcc.dataset.armed = ''; bcc.textContent = 'Clear cache'; } }, 4000);
+  };
   edgeDiag(window.__edgeTtsDiag || 'Edge status: not tried yet this session');
   const sm = $('#setMoodFollow'); if (sm) sm.checked = !!settings.moodFollow;
   const sl = $('#setLargeText'); if (sl) sl.checked = !!settings.largeText;
