@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.7.0';
+const APP_VERSION = '3.7.1';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1015,7 +1015,9 @@ async function gtPlay(slot, text, rate, token) {
   const a = slot.el;
   const est = gtEstimateSec(text);
   const dur = (a.duration && isFinite(a.duration) && a.duration > 0) ? a.duration : est;
-  const playDur = dur / clamp(rate, 0.5, 2);
+  // v3.7.1: same base-pace lift as Edge (Google's default tempo is the
+  // slow ~105 wpm the lift was calibrated against).
+  const playDur = dur / clamp(rate * EDGE_BASE_LIFT, 0.5, 2.6);
   const words = String(text || '').split(/\s+/).filter(Boolean);
   const perWord = words.length ? playDur / words.length : playDur;
   clearTimeout(NEURAL.wordTimer);
@@ -1029,7 +1031,8 @@ async function gtPlay(slot, text, rate, token) {
     if (elapsed < playDur + 0.2) NEURAL.wordTimer = setTimeout(tick, 60);
   };
   NEURAL.wordTimer = setTimeout(tick, 30);
-  a.playbackRate = clamp(rate, 0.5, 2);
+  a.playbackRate = clamp(rate * EDGE_BASE_LIFT, 0.5, 2.6);
+  try { a.preservesPitch = true; } catch (e) {}
   try {
     // v3.2: play() can pend FOREVER on an element with no data (or reject
     // under autoplay policy). v3.1 awaited it with no timeout, so the whole
@@ -1084,6 +1087,15 @@ const EDGE_WSS = 'wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v
 const EDGE_FALLBACK_VERSION = '143.0.3650.75';
 const EDGE_TIMEOUT_MS = 20000;
 const EDGE_CHUNK_CHARS = 350;
+/* v3.7.1 pace calibration: the engines' default tempo measures ~105
+   words/min (Google: ~10.5 chars/s), and the genre base multiplies it
+   further down (thriller 0.90), so user 1x landed near 95 wpm — slow.
+   A 1.30 base lift puts user 1x at a natural ~125-140 wpm, and because
+   Edge tempo is set in SSML (server-side prosody, not playbackRate
+   time-stretch), 1.25x/1.5x stay natural instead of robotic. */
+const EDGE_BASE_LIFT = 1.30;
+let edgeToastShown = false;
+let edgeFallbackToastShown = false;
 const EDGE_CACHE = 'edge-tts-v1';
 const EDGE_VOICES = {
   te: { lang: 'te-IN', female: 'te-IN-ShrutiNeural', male: 'te-IN-MohanNeural' },
@@ -1140,36 +1152,37 @@ function edgeEscapeXml(s) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
-async function edgeCacheUrl(text, voice) {
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(voice + '|' + text));
+async function edgeCacheUrl(text, voice, ratePct) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(voice + '|' + ratePct + '|' + text));
   const hex = Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
   return 'https://edge-tts.cache/' + hex + '.mp3';
 }
-async function edgeCacheGet(text, voice) {
+async function edgeCacheGet(text, voice, ratePct) {
   try {
     if (!window.caches) return null;
     const cache = await caches.open(EDGE_CACHE);
-    const hit = await cache.match(await edgeCacheUrl(text, voice));
+    const hit = await cache.match(await edgeCacheUrl(text, voice, ratePct));
     if (!hit) return null;
     const wordsHeader = hit.headers.get('x-edge-words');
     return { blob: await hit.blob(), words: wordsHeader ? JSON.parse(wordsHeader) : [] };
   } catch (e) { return null; }
 }
-async function edgeCachePut(text, voice, blob, words) {
+async function edgeCachePut(text, voice, ratePct, blob, words) {
   try {
     if (!window.caches) return;
     const cache = await caches.open(EDGE_CACHE);
     const headers = { 'Content-Type': 'audio/mpeg' };
     if (words && words.length) headers['x-edge-words'] = JSON.stringify(words);
-    await cache.put(await edgeCacheUrl(text, voice), new Response(blob, { headers }));
+    await cache.put(await edgeCacheUrl(text, voice, ratePct), new Response(blob, { headers }));
   } catch (e) { /* caching is a bonus, never a dependency */ }
 }
 /* Synthesize one chunk through Edge's read-aloud WebSocket. Resolves
    {blob, words:[{text, offsetMs, durationMs}]}; rejects on any failure
    so the caller can fall back to the Google pipeline. */
-async function edgeSynthesizeChunk(text, lang, cancelled) {
+async function edgeSynthesizeChunk(text, lang, cancelled, synthRate) {
   const voice = edgeVoiceFor(lang);
-  const cached = await edgeCacheGet(text, voice);
+  const ratePct = Math.max(-50, Math.min(100, Math.round(((synthRate || 1) - 1) * 100)));
+  const cached = await edgeCacheGet(text, voice, ratePct);
   if (cached) return cached;
   const v = EDGE_VOICES[langCode(lang)] || EDGE_VOICES.te;
   const connId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).replace(/-/g, '');
@@ -1199,8 +1212,9 @@ async function edgeSynthesizeChunk(text, lang, cancelled) {
       ws.send('X-Timestamp:' + ts + '\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n'
         + '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":false,"wordBoundaryEnabled":true},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}');
       const reqId = (crypto.randomUUID ? crypto.randomUUID() : connId).replace(/-/g, '');
+      const rateStr = (ratePct >= 0 ? '+' : '') + ratePct + '%';
       const ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xmlns:mstts='https://www.w3.org/2001/mstts' xml:lang='" + v.lang + "'>"
-        + "<voice name='" + voice + "'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>"
+        + "<voice name='" + voice + "'><prosody pitch='+0Hz' rate='" + rateStr + "' volume='+0%'>"
         + edgeEscapeXml(text) + '</prosody></voice></speak>';
       ws.send('X-RequestId:' + reqId + '\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:' + ts + 'Z\r\nPath:ssml\r\n\r\n' + ssml);
     };
@@ -1233,21 +1247,22 @@ async function edgeSynthesizeChunk(text, lang, cancelled) {
     ws.onerror = () => finish(new Error('Edge TTS connection failed'));
     ws.onclose = () => { if (chunks.length) finish(null, { blob: new Blob(chunks, { type: 'audio/mpeg' }), words }); else finish(new Error('Edge TTS closed without audio')); };
   });
-  edgeCachePut(text, voice, result.blob, result.words);
+  edgeCachePut(text, voice, ratePct, result.blob, result.words);
   return result;
 }
 async function synthesizeEdgeSentence(clean, lang, opts) {
   const chunks = chunkForSpeech(clean, EDGE_CHUNK_CHARS);
+  const synthRate = clamp((opts.rate || 1) * EDGE_BASE_LIFT, 0.5, 2.4);
   const parts = [];
   for (const chunk of chunks) {
     if (opts.cancelled && opts.cancelled()) throw new Error('cancelled');
-    const res = await edgeSynthesizeChunk(chunk, lang, opts.cancelled);
+    const res = await edgeSynthesizeChunk(chunk, lang, opts.cancelled, synthRate);
     let duration = gtEstimateSec(chunk);
     if (res.words && res.words.length) {
       const last = res.words[res.words.length - 1];
       duration = Math.max(0.6, (last.offsetMs + last.durationMs) / 1000);
     }
-    parts.push({ blob: res.blob, text: chunk, words: res.words || [], duration });
+    parts.push({ blob: res.blob, text: chunk, words: res.words || [], duration, synthRate });
   }
   return { format: 'edge', parts, duration: parts.reduce((a, p) => a + p.duration, 0) };
 }
@@ -1277,7 +1292,10 @@ async function edgePlayPart(part, rate, token) {
     if (!a.ended) NEURAL.wordTimer = setTimeout(tick, 60);
   };
   try {
-    a.playbackRate = clamp(rate, 0.5, 2);
+    // Tempo was baked in at synthesis (SSML prosody); playbackRate only
+    // covers a speed change made after this clip was prefetched.
+    a.playbackRate = clamp((rate * EDGE_BASE_LIFT) / (part.synthRate || EDGE_BASE_LIFT), 0.5, 2);
+    try { a.preservesPitch = true; } catch (e) {}
     a.src = url;
     const p = a.play();
     if (p && p.catch) p.catch(() => {});
@@ -1304,7 +1322,7 @@ async function edgePlayPart(part, rate, token) {
     };
     const onEnd = () => finish(true);
     const onErr = () => finish(false);
-    watchdog = setTimeout(() => finish(true), Math.max(4000, (dur / clamp(rate, 0.5, 2) + 10) * 1000));
+    watchdog = setTimeout(() => finish(true), Math.max(4000, (dur / Math.max(0.5, a.playbackRate || 1) + 10) * 1000));
     a.addEventListener('ended', onEnd);
     a.addEventListener('error', onErr);
   });
@@ -1335,6 +1353,7 @@ async function synthesizeNeural(text, lang, opts) {
     } catch (e) {
       if (opts.cancelled && opts.cancelled()) throw e;
       window.__edgeTtsLastResult = 'google-fallback';
+      if (!edgeFallbackToastShown) { edgeFallbackToastShown = true; toast('Edge voice unavailable — Google voice in use'); }
       console.warn('Edge TTS unavailable — using the Google voice for this sentence:', e && e.message ? e.message : e);
     }
     // v3.3 (F32): Google voice for Telugu AND Hindi. Kokoro cannot speak
@@ -1383,6 +1402,7 @@ async function playClip(clip, lang, opts) {
   const token = ++NEURAL.playToken;
   const rate = opts.rate || 1;
   if (clip.format === 'edge') {
+    if (!edgeToastShown) { edgeToastShown = true; toast('Edge neural voice active'); }
     for (const part of clip.parts) {
       if (token !== NEURAL.playToken) return false;
       const ok = await edgePlayPart(part, rate, token);
@@ -4579,7 +4599,7 @@ function wire() {
   $('#langSheet').addEventListener('click', ev => { if (ev.target.id === 'langSheet') ev.target.classList.add('hidden'); });
   $('#btnLoadRetry').onclick = () => { if (lastFile) { hideLoad(); handleFile(lastFile); } else hideLoad(); };
   $('#btnLoadCancel').onclick = () => { loadToken++; hideLoad(); };
-  $('#speedSel').addEventListener('change', ev => { state.speed = parseFloat(ev.target.value) || 1; savePerBookSettings(); });
+  $('#speedSel').addEventListener('change', ev => { state.speed = parseFloat(ev.target.value) || 1; savePerBookSettings(); cancelPrefetch(); });
   $('#sleepMenu').addEventListener('click', ev => {
     const min = ev.target.dataset && ev.target.dataset.min;
     if (min == null) return;
