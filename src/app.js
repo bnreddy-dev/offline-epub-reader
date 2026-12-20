@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.9.0';
+const APP_VERSION = '3.9.1';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -580,10 +580,19 @@ let kokoroMbShownAt = 0;
 function kokoroProgressToBar(d) {
   // v3.9.0: show real megabytes on the big model file, not only %.
   try {
-    if (d && d.total > 5000000 && d.loaded >= 0 && Date.now() - kokoroMbShownAt > 600) {
-      kokoroMbShownAt = Date.now();
-      const mb = (d.loaded / 1048576).toFixed(0), tot = (d.total / 1048576).toFixed(0);
-      if (!kokoroSilentLoad) setDlProgress('Downloading English voice — ' + mb + ' MB of ' + tot + ' MB', d.loaded, d.total);
+    if (!kokoroSilentLoad && d && d.total > 5000000 && d.loaded >= 0) {
+      if (d.loaded >= d.total) {
+        // v3.9.1: download finished, engine still loading — say so
+        // instead of sitting at 100/100 (live test: stuck 2+ min).
+        setDlMessage('Preparing English voice…');
+        return;
+      }
+      if (Date.now() - kokoroMbShownAt > 600) {
+        kokoroMbShownAt = Date.now();
+        const mb = (d.loaded / 1048576).toFixed(0), tot = (d.total / 1048576).toFixed(0);
+        setDlProgress('Downloading English voice — ' + mb + ' MB of ' + tot + ' MB', d.loaded, d.total);
+      }
+      return; // the MB label IS the progress for the big file
     }
   } catch (e) {}
   // v3.6.3 (F66): ONE bar, ONE label. The worker progress used to say
@@ -619,9 +628,19 @@ self.onmessage = async function (e) {
       var mod = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
       try { if (mod.env) mod.env.useBrowserCache = true; } catch (e) {}
       // v3.9.0: WebGPU first (much faster synthesis on phones that
-      // support it), WASM fallback. The old worker was WASM-only, so
-      // English synthesis crawled on phone CPUs and sentences gapped.
-      var dev = (typeof navigator !== 'undefined' && navigator.gpu) ? 'webgpu' : 'wasm';
+      // support it), WASM fallback. v3.9.1: the main thread picks the
+      // device and kills a stalled attempt (live test: WebGPU load
+      // hung forever in a desktop Chromium with no progress events).
+      var dev = d.device || 'auto';
+      if (dev === 'auto') {
+        dev = 'wasm';
+        if (typeof navigator !== 'undefined' && navigator.gpu) {
+          try {
+            var adapter = await Promise.race([navigator.gpu.requestAdapter(), new Promise(function (r) { setTimeout(function () { r(null); }, 5000); })]);
+            if (adapter) dev = 'webgpu';
+          } catch (eA) {}
+        }
+      }
       var loadOpts = {
         dtype: 'q8', device: dev,
         // v3.6.2 (F58): forward file + normalized progress (0-1) AND
@@ -655,6 +674,7 @@ function kokoroWorkerStart() {
     w.onmessage = (e) => {
       const d = e.data || {};
       if (d.type === 'progress') {
+        if (NEURAL.kokoroStallReset) { try { NEURAL.kokoroStallReset(); } catch (e) {} }
         // v3.6.2 (F58): the worker now posts {file, progress, loaded,
         // total} and the handler accepts progress when present, falling
         // back to loaded/total — see kokoroProgressToBar. The old handler
@@ -705,18 +725,33 @@ function kokoroWorkerFail(err) {
   NEURAL.kokoroWorkerPending.clear();
   if (NEURAL.kokoroWorker) { try { NEURAL.kokoroWorker.terminate(); } catch (e) {} NEURAL.kokoroWorker = null; }
 }
-function kokoroWorkerCall(msg, timeoutMs) {
+function kokoroWorkerCall(msg, timeoutMs, stallMs) {
   const w = kokoroWorkerStart();
   if (!w) return Promise.reject(new Error('worker unavailable'));
   const id = ++NEURAL.kokoroWorkerSeq;
   return new Promise((resolve, reject) => {
+    // v3.9.1: stall detection for loads — progress events reset the
+    // stall timer, so a legit slow download keeps going while a hung
+    // engine load (no events at all) fails fast and can retry.
+    let stallTimer = null;
+    const armStall = () => {
+      if (!stallMs) return;
+      if (stallTimer) clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        NEURAL.kokoroWorkerPending.delete(id);
+        if (NEURAL.kokoroStallReset === armStall) NEURAL.kokoroStallReset = null;
+        reject(new Error('Kokoro load stalled'));
+      }, stallMs);
+    };
+    if (stallMs) { NEURAL.kokoroStallReset = armStall; armStall(); }
     const timer = setTimeout(() => {
       NEURAL.kokoroWorkerPending.delete(id);
+      if (stallTimer) clearTimeout(stallTimer);
       reject(new Error('Kokoro worker timed out'));
     }, timeoutMs || 60000);
     NEURAL.kokoroWorkerPending.set(id, {
-      resolve: (v) => { clearTimeout(timer); resolve(v); },
-      reject: (e) => { clearTimeout(timer); reject(e); },
+      resolve: (v) => { clearTimeout(timer); if (stallTimer) clearTimeout(stallTimer); if (NEURAL.kokoroStallReset === armStall) NEURAL.kokoroStallReset = null; resolve(v); },
+      reject: (e) => { clearTimeout(timer); if (stallTimer) clearTimeout(stallTimer); if (NEURAL.kokoroStallReset === armStall) NEURAL.kokoroStallReset = null; reject(e); },
     });
     try { w.postMessage(Object.assign({ id }, msg)); }
     catch (e) { NEURAL.kokoroWorkerPending.delete(id); clearTimeout(timer); reject(e); }
@@ -730,13 +765,14 @@ async function ensureKokoroWorker() {
     // the old code poisoned the worker on the first load failure and every
     // later Play fell to the main thread, which then failed the same way.
     let lastErr = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    const attempts = [{ device: 'auto', stall: 45000 }, { device: 'wasm', stall: 60000 }];
+    for (let attempt = 0; attempt < attempts.length; attempt++) {
       try {
-        await kokoroWorkerCall({ type: 'load' }, KOKORO_LOAD_TIMEOUT_MS);
+        await kokoroWorkerCall({ type: 'load', device: attempts[attempt].device }, KOKORO_LOAD_TIMEOUT_MS, attempts[attempt].stall);
         return true;
       } catch (e) {
         lastErr = e;
-        if (attempt === 0) { kokoroWorkerReset(false); await sleep(1000); }
+        if (attempt < attempts.length - 1) { kokoroWorkerReset(false); await sleep(1000); }
       }
     }
     throw lastErr || new Error('Kokoro worker load failed');
@@ -760,12 +796,22 @@ async function ensureKokoro(progressCb) {
     const mod = await import('https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm');
     try { if (mod.env) mod.env.useBrowserCache = true; } catch (e) {}
     const KokoroTTS = mod.KokoroTTS;
-    const device = (typeof navigator !== 'undefined' && navigator.gpu) ? 'webgpu' : 'wasm';
-    const tts = await KokoroTTS.from_pretrained(KOKORO_MODEL, {
-      dtype: 'q8',
-      device,
-      progress_callback: progressCb || null,
-    });
+    let device = (typeof navigator !== 'undefined' && navigator.gpu) ? 'webgpu' : 'wasm';
+    let tts;
+    try {
+      // v3.9.1: a WebGPU load that stalls (no progress for 45s) falls
+      // back to WASM instead of hanging the voice forever.
+      let stallReject = null;
+      const stall = new Promise((_, rej) => { stallReject = rej; });
+      let stallTimer = setTimeout(() => stallReject(new Error('webgpu load stalled')), 45000);
+      const cb = (p) => { clearTimeout(stallTimer); stallTimer = setTimeout(() => stallReject(new Error('webgpu load stalled')), 45000); if (progressCb) progressCb(p); };
+      tts = await Promise.race([KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: 'q8', device, progress_callback: cb }), stall]);
+      clearTimeout(stallTimer);
+    } catch (e1) {
+      if (device !== 'wasm') { device = 'wasm'; tts = await KokoroTTS.from_pretrained(KOKORO_MODEL, { dtype: 'q8', device, progress_callback: progressCb || null }); }
+      else throw e1;
+    }
+    NEURAL.kokoroDevice = device; updateKokoroDiag();
     NEURAL.kokoro = tts;
     setNeuralStatus('');
     return tts;
@@ -844,7 +890,7 @@ function kokoroWorker2Call(msg, timeoutMs) {
 async function ensureKokoroWorker2() {
   if (!kokoroWorker2Wanted()) return false;
   if (!kokoroWorker2Ready) {
-    kokoroWorker2Ready = kokoroWorker2Call({ type: 'load' }, KOKORO_LOAD_TIMEOUT_MS)
+    kokoroWorker2Ready = kokoroWorker2Call({ type: 'load', device: NEURAL.kokoroDevice || 'wasm' }, 240000)
       .then(() => { updateKokoroDiag(); return true; })
       .catch(() => { kokoroWorker2Ready = null; return false; });
   }
@@ -2441,7 +2487,7 @@ async function prepareVoiceForBook() {
         if (!already) setDlMessage('Saving English voice for offline…');
         let persisted = await kokoroModelCached().catch(() => false);
         if (!persisted) {
-          const precached = await precacheKokoroModel((done, total) => setDlProgress('Downloading ' + langDisplayName(lang) + ' voice', done, total)).catch(() => false);
+          const precached = await precacheKokoroModel((done, total) => setDlProgress('Downloading ' + langDisplayName(lang) + ' voice', done, total), (loaded, total) => setDlProgress('Downloading English voice — ' + (loaded / 1048576).toFixed(0) + ' MB of ' + (total / 1048576).toFixed(0) + ' MB', loaded, total)).catch(() => false);
           persisted = !!precached && await kokoroModelCached().catch(() => false);
         }
         await precacheKokoroVoice(neuralVoiceFor(lang)).catch(() => {});
@@ -2767,7 +2813,7 @@ async function kokoroVoiceCached(voice) {
 // 92 MB or fails outright. Only fetches files that are not already cached.
 // (Hugging Face serves these with CORS headers — transformers.js reads the
 // same URLs with fetch — so a page fetch works here too.)
-async function precacheKokoroModel(onProgress) {
+async function precacheKokoroModel(onProgress, onBytes) {
   try {
     if (!window.caches) return false;
     const cache = await caches.open('transformers-cache');
@@ -2777,7 +2823,21 @@ async function precacheKokoroModel(onProgress) {
       if (await cache.match(url)) { done++; if (onProgress) onProgress(done, KOKORO_MODEL_FILES.length); continue; }
       const res = await fetch(url);
       if (!res || !res.ok) return false;
-      await cache.put(url, res.clone());
+      // v3.9.1: stream the big model file with real MB progress.
+      const totalBytes = Number(res.headers.get('content-length') || 0);
+      if (onBytes && totalBytes > 5000000 && res.body && res.body.getReader) {
+        const reader = res.body.getReader();
+        const chunks = []; let loaded = 0;
+        for (;;) {
+          const part = await reader.read();
+          if (part.done) break;
+          chunks.push(part.value); loaded += part.value.length;
+          onBytes(loaded, totalBytes);
+        }
+        await cache.put(url, new Response(new Blob(chunks), { headers: { 'Content-Type': res.headers.get('content-type') || 'application/octet-stream' } }));
+      } else {
+        await cache.put(url, res.clone());
+      }
       done++;
       // v3.6.3 (F66): the precache phase used to run with NO progress
       // reporting at all — the bar froze at 0/100 for the whole 25–43 s
