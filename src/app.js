@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.1';
+const APP_VERSION = '3.10.2';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -3978,9 +3978,14 @@ function effectiveRate() {
   return clamp(state.speed, 0.4, 2.5);
 }
 function pauseAfterSentence() {
-  // v3.10.1: plain pauses only — no mood-based timing.
+  // v3.10.2 (user, 2026-12-20): mood pauses restored — pauses only.
+  // Speed stays exactly the user's chosen speed (no genre/mood rate).
+  // Pauses are app-side timers, so they work offline and with any
+  // voice (device or Google).
   const s = state.sentences[state.sentenceIndex];
-  let ms = 250;
+  const rule = currentMoodRule();
+  let ms = rule.pause;
+  if (s && s.reveal) ms = Math.max(ms, rule.reveal);
   if (s && /\.\.\.|…/.test(s.text)) ms += 400;
   return ms;
 }
