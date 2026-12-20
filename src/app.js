@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.5';
+const APP_VERSION = '3.10.6';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -49,9 +49,9 @@ function fmtDur(sec) { const h = Math.floor(sec / 3600), m = Math.round((sec % 3
 /* The app UI language follows the BROWSER language automatically (no picker).
    Book language is auto-detected from the book content only. */
 const I18N = {
-  en: { appTitle: 'Offline EPUB Reader', appSub: 'Read or listen to any book — fully offline, free, private.', openBook: '📖 Open a book', openHint: 'EPUB or PDF — the file never leaves your device.', continueListening: 'Continue listening', continue: '▶ Continue', recentBooks: 'Recent books', noBooksYet: 'No books yet. Open an EPUB or PDF to begin.', backup: '⬇ Backup library', restore: '⬆ Restore library', storage: '🗄 Storage', voices: '🔊 Voices', languages: '🌐 Languages', chapters: 'Chapters', bookmarks: 'Bookmarks', highlights: 'Highlights', searchPh: 'Search in book…', gotoPagePh: 'Page #', go: 'Go', playBelow: '▶ Read aloud', settings: 'Settings', theme: 'Theme', themeBook: 'Book page', themeWhite: 'White', themeDark: 'Dark', direction: 'Page direction', dirVertical: 'Vertical pages', dirHorizontal: 'Horizontal flip', font: 'Font', fontSerif: 'Serif (book)', fontSans: 'Sans (clean)', fontTelugu: 'Telugu', fontSize: 'Font size', lineSpacing: 'Line spacing', voice: 'Voice', genre: 'Genre', moodFollow: 'Follow mood', sleepDefault: 'Sleep timer default', off: 'Off', largeText: 'Large text', highContrast: 'High contrast', voiceNote: 'Voices in your browser — Kokoro (English) + Microsoft Edge neural voices for Telugu/Hindi (Google voice as backup). The book\u2019s language is detected automatically.', exportHighlights: 'Export highlights', edgeVoice: 'Telugu/Hindi voice', voiceFemale: 'Female voice', voiceMale: 'Male voice', nowMood: 'Now:', mood: 'Mood', define: 'Define', hear: '🔊 Hear', highlight: '✎ Highlight', copy: 'Copy' },
-  te: { appTitle: 'ఆఫ్‌లైన్ EPUB రీడర్', appSub: 'ఏ పుస్తకాన్నైనా చదవండి లేదా వినండి — పూర్తిగా ఆఫ్‌లైన్, ఉచితం, ప్రైవేట్.', openBook: '📖 పుస్తకం తెరవండి', openHint: 'EPUB లేదా PDF — ఫైల్ మీ పరికరాన్ని వదలదు.', continueListening: 'వినడం కొనసాగించండి', continue: '▶ కొనసాగించు', recentBooks: 'ఇటీవలి పుస్తకాలు', noBooksYet: 'ఇంకా పుస్తకాలు లేవు. ప్రారంభించడానికి EPUB లేదా PDF తెరవండి.', backup: '⬇ లైబ్రరీ బ్యాకప్', restore: '⬆ లైబ్రరీ పునరుద్ధరణ', storage: '🗄 నిల్వ', voices: '🔊 గొంతులు', languages: '🌐 భాషలు', chapters: 'అధ్యాయాలు', bookmarks: 'బుక్‌మార్కులు', highlights: 'హైలైట్లు', searchPh: 'పుస్తకంలో వెతకండి…', gotoPagePh: 'పేజీ #', go: 'వెళ్ళు', playBelow: '▶ బిగ్గరగా చదవండి', settings: 'సెట్టింగులు', theme: 'థీమ్', themeBook: 'పుస్తక పేజీ', themeWhite: 'తెలుపు', themeDark: 'చీకటి', direction: 'పేజీ దిశ', dirVertical: 'నిలువు పేజీలు', dirHorizontal: 'అడ్డంగా తిప్పండి', font: 'ఫాంట్', fontSerif: 'సెరిఫ్ (పుస్తకం)', fontSans: 'సాన్స్ (స్పష్టం)', fontTelugu: 'తెలుగు', fontSize: 'అక్షర పరిమాణం', lineSpacing: 'లైన్ అంతరం', voice: 'గొంతు', genre: 'శైలి', moodFollow: 'మూడ్ అనుసరించు', sleepDefault: 'స్లీప్ టైమర్', off: 'ఆపివేయి', largeText: 'పెద్ద అక్షరాలు', highContrast: 'అధిక కాంట్రాస్ట్', voiceNote: 'బ్రౌజర్‌లో గొంతులు — Kokoro (ఇంగ్లీష్) + తెలుగు/హిందీకి Microsoft Edge న్యూరల్ గొంతులు (Google గొంతు బ్యాకప్). పుస్తక భాష ఆటోమేటిక్‌గా గుర్తించబడుతుంది.', exportHighlights: 'హైలైట్లు ఎగుమతి', edgeVoice: 'తెలుగు/హిందీ గొంతు', voiceFemale: 'స్త్రీ గొంతు', voiceMale: 'పురుష గొంతు', nowMood: 'ఇప్పుడు:', mood: 'మూడ్', define: 'అర్థం', hear: '🔊 వినండి', highlight: '✎ హైలైట్', copy: 'కాపీ' },
-  hi: { appTitle: 'ऑफ़लाइन EPUB रीडर', appSub: 'कोई भी किताब पढ़ें या सुनें — पूरी तरह ऑफ़लाइन, मुफ़्त, निजी।', openBook: '📖 किताब खोलें', openHint: 'EPUB या PDF — फ़ाइल आपके डिवाइस से बाहर नहीं जाती।', continueListening: 'सुनना जारी रखें', continue: '▶ जारी रखें', recentBooks: 'हाल की किताबें', noBooksYet: 'अभी कोई किताब नहीं। शुरू करने के लिए EPUB या PDF खोलें।', backup: '⬇ लाइब्रेरी बैकअप', restore: '⬆ लाइब्रेरी पुनर्स्थापित करें', storage: '🗄 भंडारण', voices: '🔊 आवाज़ें', languages: '🌐 भाषाएँ', chapters: 'अध्याय', bookmarks: 'बुकमार्क', highlights: 'हाइलाइट', searchPh: 'किताब में खोजें…', gotoPagePh: 'पृष्ठ #', go: 'जाएँ', playBelow: '▶ ज़ोर से पढ़ें', settings: 'सेटिंग्स', theme: 'थीम', themeBook: 'किताब का पन्ना', themeWhite: 'सफ़ेद', themeDark: 'अंधेरा', direction: 'पन्ने की दिशा', dirVertical: 'ऊर्ध्व पृष्ठ', dirHorizontal: 'क्षैतिज पलटें', font: 'फ़ॉन्ट', fontSerif: 'सेरिफ़ (किताब)', fontSans: 'सैन्स (साफ़)', fontTelugu: 'तेलुगु', fontSize: 'अक्षर आकार', lineSpacing: 'पंक्ति अंतर', voice: 'आवाज़', genre: 'शैली', moodFollow: 'मूड का पालन करें', sleepDefault: 'स्लीप टाइमर', off: 'बंद', largeText: 'बड़े अक्षर', highContrast: 'उच्च कंट्रास्ट', voiceNote: 'ब्राउज़र में आवाज़ें — Kokoro (English) + तेलुगु/हिंदी के लिए Microsoft Edge न्यूरल आवाज़ें (Google आवाज़ बैकअप)। किताब की भाषा अपने आप पहचानी जाती है।', exportHighlights: 'हाइलाइट निर्यात करें', edgeVoice: 'तेलुगु/हिंदी आवाज़', voiceFemale: 'महिला आवाज़', voiceMale: 'पुरुष आवाज़', nowMood: 'अभी:', mood: 'मूड', define: 'अर्थ', hear: '🔊 सुनें', highlight: '✎ हाइलाइट', copy: 'कॉपी' }
+  en: { appTitle: 'Offline EPUB Reader', appSub: 'Read or listen to any book — fully offline, free, private.', openBook: '📖 Open a book', openHint: 'EPUB or PDF — the file never leaves your device.', continueListening: 'Continue listening', continue: '▶ Continue', recentBooks: 'Recent books', noBooksYet: 'No books yet. Open an EPUB or PDF to begin.', backup: '⬇ Backup library', restore: '⬆ Restore library', storage: '🗄 Storage', voices: '🔊 Voices', languages: '🌐 Languages', chapters: 'Chapters', bookmarks: 'Bookmarks', highlights: 'Highlights', searchPh: 'Search in book…', gotoPagePh: 'Page #', go: 'Go', playBelow: '▶ Read aloud', settings: 'Settings', theme: 'Theme', themeBook: 'Book page', themeWhite: 'White', themeDark: 'Dark', direction: 'Page direction', dirVertical: 'Vertical pages', dirHorizontal: 'Horizontal flip', font: 'Font', fontSerif: 'Serif (book)', fontSans: 'Sans (clean)', fontTelugu: 'Telugu', fontSize: 'Font size', lineSpacing: 'Line spacing', voice: 'Voice', genre: 'Genre', moodFollow: 'Follow mood', sleepDefault: 'Sleep timer default', off: 'Off', largeText: 'Large text', highContrast: 'High contrast', voiceNote: 'Your phone\u2019s own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically. The book\u2019s language is detected automatically.', exportHighlights: 'Export highlights', edgeVoice: 'Telugu/Hindi voice', voiceFemale: 'Female voice', voiceMale: 'Male voice', nowMood: 'Now:', mood: 'Mood', define: 'Define', hear: '🔊 Hear', highlight: '✎ Highlight', copy: 'Copy' },
+  te: { appTitle: 'ఆఫ్‌లైన్ EPUB రీడర్', appSub: 'ఏ పుస్తకాన్నైనా చదవండి లేదా వినండి — పూర్తిగా ఆఫ్‌లైన్, ఉచితం, ప్రైవేట్.', openBook: '📖 పుస్తకం తెరవండి', openHint: 'EPUB లేదా PDF — ఫైల్ మీ పరికరాన్ని వదలదు.', continueListening: 'వినడం కొనసాగించండి', continue: '▶ కొనసాగించు', recentBooks: 'ఇటీవలి పుస్తకాలు', noBooksYet: 'ఇంకా పుస్తకాలు లేవు. ప్రారంభించడానికి EPUB లేదా PDF తెరవండి.', backup: '⬇ లైబ్రరీ బ్యాకప్', restore: '⬆ లైబ్రరీ పునరుద్ధరణ', storage: '🗄 నిల్వ', voices: '🔊 గొంతులు', languages: '🌐 భాషలు', chapters: 'అధ్యాయాలు', bookmarks: 'బుక్‌మార్కులు', highlights: 'హైలైట్లు', searchPh: 'పుస్తకంలో వెతకండి…', gotoPagePh: 'పేజీ #', go: 'వెళ్ళు', playBelow: '▶ బిగ్గరగా చదవండి', settings: 'సెట్టింగులు', theme: 'థీమ్', themeBook: 'పుస్తక పేజీ', themeWhite: 'తెలుపు', themeDark: 'చీకటి', direction: 'పేజీ దిశ', dirVertical: 'నిలువు పేజీలు', dirHorizontal: 'అడ్డంగా తిప్పండి', font: 'ఫాంట్', fontSerif: 'సెరిఫ్ (పుస్తకం)', fontSans: 'సాన్స్ (స్పష్టం)', fontTelugu: 'తెలుగు', fontSize: 'అక్షర పరిమాణం', lineSpacing: 'లైన్ అంతరం', voice: 'గొంతు', genre: 'శైలి', moodFollow: 'మూడ్ అనుసరించు', sleepDefault: 'స్లీప్ టైమర్', off: 'ఆపివేయి', largeText: 'పెద్ద అక్షరాలు', highContrast: 'అధిక కాంట్రాస్ట్', voiceNote: 'మీ ఫోన్ గొంతే చదువుతుంది — పూర్తిగా ఆఫ్‌లైన్, సర్వర్లు లేవు, డౌన్‌లోడ్లు లేవు. భారతీయ గొంతులకే ప్రాధాన్యత. పుస్తక భాష ఆటోమేటిక్‌గా గుర్తించబడుతుంది.', exportHighlights: 'హైలైట్లు ఎగుమతి', edgeVoice: 'తెలుగు/హిందీ గొంతు', voiceFemale: 'స్త్రీ గొంతు', voiceMale: 'పురుష గొంతు', nowMood: 'ఇప్పుడు:', mood: 'మూడ్', define: 'అర్థం', hear: '🔊 వినండి', highlight: '✎ హైలైట్', copy: 'కాపీ' },
+  hi: { appTitle: 'ऑफ़लाइन EPUB रीडर', appSub: 'कोई भी किताब पढ़ें या सुनें — पूरी तरह ऑफ़लाइन, मुफ़्त, निजी।', openBook: '📖 किताब खोलें', openHint: 'EPUB या PDF — फ़ाइल आपके डिवाइस से बाहर नहीं जाती।', continueListening: 'सुनना जारी रखें', continue: '▶ जारी रखें', recentBooks: 'हाल की किताबें', noBooksYet: 'अभी कोई किताब नहीं। शुरू करने के लिए EPUB या PDF खोलें।', backup: '⬇ लाइब्रेरी बैकअप', restore: '⬆ लाइब्रेरी पुनर्स्थापित करें', storage: '🗄 भंडारण', voices: '🔊 आवाज़ें', languages: '🌐 भाषाएँ', chapters: 'अध्याय', bookmarks: 'बुकमार्क', highlights: 'हाइलाइट', searchPh: 'किताब में खोजें…', gotoPagePh: 'पृष्ठ #', go: 'जाएँ', playBelow: '▶ ज़ोर से पढ़ें', settings: 'सेटिंग्स', theme: 'थीम', themeBook: 'किताब का पन्ना', themeWhite: 'सफ़ेद', themeDark: 'अंधेरा', direction: 'पन्ने की दिशा', dirVertical: 'ऊर्ध्व पृष्ठ', dirHorizontal: 'क्षैतिज पलटें', font: 'फ़ॉन्ट', fontSerif: 'सेरिफ़ (किताब)', fontSans: 'सैन्स (साफ़)', fontTelugu: 'तेलुगु', fontSize: 'अक्षर आकार', lineSpacing: 'पंक्ति अंतर', voice: 'आवाज़', genre: 'शैली', moodFollow: 'मूड का पालन करें', sleepDefault: 'स्लीप टाइमर', off: 'बंद', largeText: 'बड़े अक्षर', highContrast: 'उच्च कंट्रास्ट', voiceNote: 'आपके फ़ोन की अपनी आवाज़ पढ़ती है — पूरी तरह ऑफ़लाइन, कोई सर्वर नहीं, कोई डाउनलोड नहीं। भारतीय आवाज़ों को प्राथमिकता मिलती है। किताब की भाषा अपने आप पहचानी जाती है।', exportHighlights: 'हाइलाइट निर्यात करें', edgeVoice: 'तेलुगु/हिंदी आवाज़', voiceFemale: 'महिला आवाज़', voiceMale: 'पुरुष आवाज़', nowMood: 'अभी:', mood: 'मूड', define: 'अर्थ', hear: '🔊 सुनें', highlight: '✎ हाइलाइट', copy: 'कॉपी' }
 };
 function browserUiLang() {
   const l = (navigator.language || 'en').toLowerCase();
@@ -563,7 +563,7 @@ function setNeuralStatus(msg, lang) {
   NEURAL.status = msg || '';
   NEURAL.statusLang = msg ? (langCode(lang || '') || null) : null;
   const n = $('#kokoroNote');
-  if (n) n.textContent = msg || 'Voices in your browser — Kokoro (English) + Microsoft Edge neural voices for Telugu/Hindi (Google voice as backup). The book\u2019s language is detected automatically.';
+  if (n) n.textContent = msg || 'Your phone\u2019s own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically. The book\u2019s language is detected automatically.';
   updateVoicePanel();
   updateAudioBar();
 }
@@ -1090,6 +1090,7 @@ let kokoroWarmupPromise = null;
 // for the already-cached path; always cleared in a finally.
 let kokoroSilentLoad = false;
 async function warmUpKokoro() {
+  return false; // v3.10.6: device voice only — the heavy engine never loads
   // v3.10.3: the heavy AI voice loads ONLY when the user chose it.
   // Auto-warming it at app open crashed the phone renderer
   // ("Aw, Snap!") even though the device voice was the default.
@@ -3139,6 +3140,10 @@ async function precacheKokoroModel(onProgress, onBytes) {
   } catch (e) { console.warn('Kokoro model pre-cache failed:', e); return false; }
 }
 async function downloadLanguage(code) {
+  // v3.10.6: device voice only — nothing downloads any more.
+  toast('Voices come from your phone now — nothing to download. Phone Settings → Accessibility → Text-to-speech to add a language voice.');
+  renderLangList();
+  return;
   const s = langDlState();
   // v3.3 (F32): Google voices — Telugu AND Hindi. Pre-buffer the current
   // book's audio (or the first chapter if no book). Progress shows on the
@@ -3264,29 +3269,17 @@ async function renderLangList() {
   const list = $('#langList');
   if (!list) return;
   list.innerHTML = '';
-  const langs = [['te', 'Telugu', 'Google Telugu voice — clear and natural'], ['hi', 'Hindi', 'Google Hindi voice — clear and natural'], ['en', 'English', 'Kokoro voice']];
-  // Show "Checking…" while the real cache is verified, then the true status.
-  const rows = langs.map(([code, name, desc]) => {
+  refreshDeviceVoices();
+  const langs = [['te', 'Telugu'], ['hi', 'Hindi'], ['en', 'English']];
+  langs.forEach(([code, name]) => {
     const row = el('div', 'lang-row');
     const info = el('div', 'lang-info');
     info.appendChild(el('div', 'lang-name', name));
-    info.appendChild(el('div', 'lang-desc', desc));
-    const st = el('div', 'lang-status', 'Checking…');
-    info.appendChild(st);
+    const v = deviceVoiceFor(code);
+    info.appendChild(el('div', 'lang-desc', v ? ('Phone voice: ' + v.name + (v.localService ? ' · works offline' : '')) : 'No voice on this phone yet — Phone Settings → Accessibility → Text-to-speech → install once'));
+    info.appendChild(el('div', 'lang-status', v ? '✓ Ready' : 'Not installed'));
     row.appendChild(info);
-    const btn = el('button', 'mini-btn', '…');
-    btn.disabled = true;
-    row.appendChild(btn);
     list.appendChild(row);
-    return { code, st, btn };
-  });
-  const statuses = await Promise.all(langs.map(([code]) => verifyLangStatus(code).catch(() => 'not')));
-  rows.forEach(({ code, st, btn }, i) => {
-    const status = statuses[i];
-    st.textContent = status === 'downloaded' ? '✓ Downloaded for offline' : 'Not downloaded';
-    btn.disabled = false;
-    btn.textContent = status === 'downloaded' ? 'Remove' : '⬇ Download';
-    btn.onclick = () => { if (status === 'downloaded') removeLanguage(code); else downloadLanguage(code); };
   });
 }
 
@@ -5344,27 +5337,23 @@ async function renderStoragePanel() {
     };
   });
 }
-// v3.4 (fix F): the true engine per language — Kokoro is English-only
-// (kokoro-js 1.2.1 has no Hindi voice); Hindi and Telugu are Google
-// voices. Every panel that names an engine must use this, so the three
-// places (Languages, Voices, Settings) can never disagree again.
+// v3.10.6: device voice only — the phone's own voice is the engine for
+// every language. Panels name the actual phone voice, never Kokoro/Google.
 function voiceEngineLabel(lang) {
-  const c = langCode(lang);
-  if (c === 'te') return 'Google Telugu voice — clear and natural';
-  if (c === 'hi') return 'Google Hindi voice — clear and natural';
-  return 'Kokoro — af_bella (natural, expressive)';
+  const v = deviceVoiceFor(lang);
+  return v ? ('Phone voice: ' + v.name + (v.localService ? ' · works offline' : '')) : 'No voice on this phone yet';
 }
 function updateVoicePanel() {
   const p = $('#voicePanel');
   if (!p) return;
   const status = NEURAL.status ? '<p class="voice-status">' + esc(NEURAL.status) + '</p>' : '';
   const cur = state.meta ? langDisplayName(langCode(state.meta.language)) : null;
-  p.innerHTML = '<h3>Voices in this browser</h3>' +
+  p.innerHTML = '<h3>Voices on this phone</h3>' +
     (cur ? '<p><b>This book (' + esc(cur) + '):</b> ' + esc(voiceEngineLabel(state.meta.language)) + '</p>' : '') +
-    '<p><b>English:</b> Kokoro — af_bella (natural, expressive)</p>' +
-    '<p><b>Hindi:</b> Google Hindi voice — clear and natural</p>' +
-    '<p><b>Telugu:</b> Google Telugu voice — clear and natural. No device voice or install is needed.</p>' +
-    '<p>Each voice downloads when you open a book in that language, then works offline. Nothing is installed on your device.</p>' +
+    '<p><b>English:</b> ' + esc(voiceEngineLabel('en')) + '</p>' +
+    '<p><b>Hindi:</b> ' + esc(voiceEngineLabel('hi')) + '</p>' +
+    '<p><b>Telugu:</b> ' + esc(voiceEngineLabel('te')) + '</p>' +
+    '<p>Your phone\u2019s own voice reads — fully offline, no servers, no downloads. To add a language voice: Phone Settings → Accessibility → Text-to-speech.</p>' +
     status;
 }
 
@@ -6060,12 +6049,12 @@ async function init() {
   try {
     if (!localStorage.getItem('epubreader.voiceSimplified')) {
       localStorage.setItem('epubreader.voiceSimplified', '1');
-      if (settings.enVoice === 'natural') { settings.enVoice = 'device'; saveSettings(); }
-      setTimeout(() => toast('Voice simplified: your phone voice now reads instantly — no download. Natural AI voice is in Settings if you want it.'), 1500);
+      if (settings.enVoice !== 'device') { settings.enVoice = 'device'; saveSettings(); }
+      setTimeout(() => toast('Voice simplified: your phone voice now reads instantly — no download, no servers.'), 1500);
     }
   } catch (e) {}
   refreshDeviceVoices();
-  try { if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => refreshDeviceVoices(); } catch (e) {}
+  try { if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => { refreshDeviceVoices(); renderLangList(); }; } catch (e) {}
   window.addEventListener('error', (ev) => {
     try {
       const ad = $('#appDiag');
@@ -6086,32 +6075,19 @@ async function init() {
   window.addEventListener('resize', () => { applyDeviceClass(); });
   window.addEventListener('orientationchange', () => { setTimeout(applyDeviceClass, 300); });
   setInterval(checkForUpdate, 5 * 60 * 1000);
-  // v3.5 (F57): if the Kokoro model is already on this device, warm it up
-  // in the background NOW (worker + model + first inference), so the first
-  // English Play after a reload starts promptly instead of waiting ~30 s
-  // in silence. Only runs when the model is cached — never downloads for a
-  // user who has never used English. Fire-and-forget; a failure is silent
-  // and Play loads the voice on demand.
-  kokoroModelCached().then(cached => {
-    if (cached) { warmUpKokoro().catch(() => {}); return; }
-    // v3.9.0: if the library already holds an English book, start the
-    // one-time voice download NOW (app open), so it is ready by the
-    // time the book opens instead of "Preparing…" at Play.
-    try {
-      const hasEn = library.some(b => langCode(b.language || 'en') === 'en');
-      if (hasEn && netOnline() && settings.enVoice === 'natural') { // v3.10.3: never auto-download the heavy voice for device-voice users
-        setDlProgress('Downloading English voice', 0, 100, true);
-        ensureKokoroWorker()
-          .then(() => precacheKokoroVoice(neuralVoiceFor('en')).catch(() => {}))
-          .then(() => kokoroModelCached().catch(() => false))
-          .then(async persisted => {
-            if (!persisted) { await precacheKokoroModel((done, total) => setDlProgress('Downloading English voice', done, total)).catch(() => false); persisted = await kokoroModelCached().catch(() => false); }
-            if (persisted) { const st = langDlState(); st.en = { downloaded: true, at: Date.now() }; saveLangDlState(st); setDlMessage('English voice ready'); setTimeout(hideDlBar, 1500); renderLangList(); }
-          })
-          .catch(() => { hideDlBar(); });
+  // v3.10.6: device voice only — remove old downloaded-voice data once
+  // (Kokoro model/audio, Google/Edge audio caches) so no heavy-engine
+  // data remains on the phone. Books, place, notes, settings untouched.
+  try {
+    if (!localStorage.getItem('epubreader.deviceOnlyCleanup')) {
+      localStorage.setItem('epubreader.deviceOnlyCleanup', '1');
+      if (window.caches) {
+        ['kokoro-audio-v1', 'transformers-cache', 'gtts-v3', 'edge-tts-v1'].forEach(n => caches.delete(n).catch(() => {}));
       }
-    } catch (e) {}
-  }).catch(() => {});
+      const st = langDlState(); delete st.en; delete st.te; delete st.hi; saveLangDlState(st);
+      setTimeout(() => toast('Old voice downloads removed — your phone voice reads now, storage freed.'), 1600);
+    }
+  } catch (e) {}
   window.__reader = {
     state, settings,
     openEpub, openPdf, handleFile, loadChapter, playNarration, pauseNarration,
