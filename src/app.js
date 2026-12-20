@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.9.5';
+const APP_VERSION = '3.9.6';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -977,11 +977,18 @@ async function kokoroAudioCached(text, voice, rate) {
     return wavDecode(await hit.arrayBuffer());
   } catch (e) { return null; }
 }
+const KOKORO_AUDIO_MAX = 220; // ~2 chapters of sentences; WAV is bulky
 async function kokoroAudioStore(text, voice, rate, res) {
   try {
     if (!window.caches || !res || !res.samples) return;
     const cache = await caches.open(KOKORO_AUDIO_CACHE);
     await cache.put(await kokoroAudioKey(text, voice, rate), new Response(wavEncode(res.samples, res.sampleRate || KOKORO_SAMPLE_RATE)));
+    // v3.9.6: trim oldest entries so audio can never crowd out the
+    // voice model itself (storage eviction caused per-book downloads).
+    const keys = await cache.keys();
+    if (keys.length > KOKORO_AUDIO_MAX) {
+      for (let i = 0; i < keys.length - KOKORO_AUDIO_MAX; i++) await cache.delete(keys[i]);
+    }
   } catch (e) {}
 }
 function kokoroChunks(clean) {
@@ -1147,14 +1154,11 @@ async function warmEnglishChapter(chIdx, token) {
 async function warmEnglishBook(token) {
   if (!state.meta) return;
   await warmEnglishChapter(state.currentChapter, token).catch(() => {});
-  const scope = netParams().warmScope;
+  // v3.9.6: English audio is WAV (bulky) — warm current + next chapter
+  // only, whatever the network tier. Whole-book WAV warming filled the
+  // storage quota and the browser evicted the voice model.
   const order = [];
-  if (scope === 'book') {
-    for (let c = state.currentChapter + 1; c < state.chapters.length; c++) order.push(c);
-    for (let c = 0; c < state.currentChapter; c++) order.push(c);
-  } else {
-    for (let c = state.currentChapter + 1; c < Math.min(state.chapters.length, state.currentChapter + 3); c++) order.push(c);
-  }
+  for (let c = state.currentChapter + 1; c < Math.min(state.chapters.length, state.currentChapter + 2); c++) order.push(c);
   for (const c of order) {
     if (token !== VOICE_PREP.token || !state.meta) return;
     await warmEnglishChapter(c, token).catch(() => {});
@@ -2608,13 +2612,20 @@ async function prepareVoiceForBook() {
       // failed silently, and Play then died with "Kokoro voice could not
       // load".
       let already = langDlStatus(lang) === 'downloaded';
-      if (already) {
+      {
         const cached = await kokoroModelCached().catch(() => false);
-        if (!cached) {
+        if (already && !cached) {
           already = false;
           // the flag lied — clear it so the panel and the next check tell
           // the truth, and the voice downloads for real this time.
           const st0 = langDlState(); delete st0[lang]; saveLangDlState(st0);
+          renderLangList();
+          toast('The browser cleared the saved voice — downloading it once more.');
+        } else if (!already && cached) {
+          // v3.9.6: model is on the device — heal the flag so no book
+          // ever shows a download for a voice that is already here.
+          already = true;
+          const st1 = langDlState(); st1[lang] = { downloaded: true, at: Date.now() }; saveLangDlState(st1);
           renderLangList();
         }
       }
@@ -2665,7 +2676,7 @@ async function prepareVoiceForBook() {
         // v3.9.5: one real synthesis during setup forces the whole
         // runtime (ONNX WASM binaries) into cache — offline Play then
         // needs zero network. Failure here is reported, not hidden.
-        if (persisted) {
+        if (persisted && !already) {
           try { await synthesizeKokoro('Ready.', neuralVoiceFor(lang), 1, null, false); }
           catch (eS) { persisted = false; }
         }
@@ -2989,7 +3000,11 @@ async function kokoroModelCached() {
     const cache = await caches.open('transformers-cache');
     const hit = await cache.match(KOKORO_MODEL_MAIN);
     if (hit) return true;
-    return !!(await cache.match(KOKORO_MODEL_Q8));
+    if (await cache.match(KOKORO_MODEL_Q8)) return true;
+    // v3.9.6: URL spellings can differ (redirects) — accept any model
+    // file key actually present in the cache.
+    const keys = await cache.keys();
+    return keys.some(k => k.url.indexOf('model_q4.onnx') >= 0 || k.url.indexOf('model_quantized.onnx') >= 0);
   } catch (e) { return false; }
 }
 // True only if the Kokoro voice file is in the kokoro-voices cache.
@@ -4437,9 +4452,17 @@ async function refreshOfflineDiag() {
       const cc = await caches.open('cdn-v1'); const ckeys = await cc.keys();
       if (ckeys.length) voicePart += ' · engine modules (' + ckeys.length + ')';
     } catch (e2) {}
+    let storagePart = '';
+    try {
+      if (navigator.storage && navigator.storage.estimate) {
+        const est = await navigator.storage.estimate();
+        if (est && est.quota) storagePart = ' · storage ' + Math.round((est.usage || 0) / 1048576) + ' MB of ' + Math.round(est.quota / 1048576) + ' MB';
+        if (navigator.storage.persisted && await navigator.storage.persisted()) storagePart += ' · protected';
+      }
+    } catch (e3) {}
     elx.textContent = 'Offline status: ' + (shell ? 'app shell cached (' + shellCount + ' files)' : 'app shell not cached yet')
       + ' · fonts ' + (fontCount ? 'cached (' + fontCount + ')' : 'not cached yet')
-      + ' · ' + voicePart
+      + ' · ' + voicePart + storagePart
       + ' · ' + (netOnline() ? 'online' : 'offline now');
   } catch (e) { elx.textContent = 'Offline status: could not check caches'; }
 }
