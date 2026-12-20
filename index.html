@@ -430,6 +430,7 @@ body.focus-mode .focus-exit-btn { display: inline-flex; }
   .flip-wrap.two-page #pageNext { right: calc(50% - min(calc(50% - 18px), 560px) - 6px); }
   .drawer { width: 320px; }
   .audio-bar { justify-content: center; }
+  .play-below { display: none; } /* desktop: the audio bar's play button is enough; the freed height makes the page taller */
   .page-content { padding: 48px 56px 60px; }
 }
 @media (pointer: coarse) {
@@ -442,6 +443,13 @@ body.focus-mode .focus-exit-btn { display: inline-flex; }
   .chapter-list li:hover { background: var(--surface2); }
   .mini-btn:hover { border-color: var(--accent); }
 }
+/* v3.8.6: update popup — centered on every device. */
+.update-popup { align-items: center; z-index: 95; }
+.update-card { max-width: 420px; border-radius: 18px; text-align: center; margin: 0 16px; }
+.update-icon { width: 52px; height: 52px; margin: 4px auto 10px; border-radius: 50%; background: var(--accent); color: var(--accent-text); display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 700; }
+.update-card h3 { font-size: 19px; margin-bottom: 6px; }
+.update-text { color: var(--muted); font-size: 14px; line-height: 1.5; }
+.update-actions { justify-content: center; }
 @media (prefers-reduced-motion: reduce) {
   .turn-leaf.fwd, .turn-leaf.back { animation-duration: .15s; }
   .sentence .w.on { animation: none; }
@@ -551,6 +559,20 @@ body.focus-mode .focus-exit-btn { display: inline-flex; }
   <div id="updateBanner" class="dl-bar hidden" role="status" style="background:var(--accent); color:var(--accent-text);">
     <span class="dl-label" style="max-width:none">A new version is available.</span>
     <button id="btnUpdateReload" class="mini-btn" style="background:var(--accent-text); color:var(--accent); border:none; font-weight:700;">Reload</button>
+  </div>
+
+  <!-- v3.8.6: update POPUP — every new version pops on screen with a
+       Reload button (user request), not only the thin top banner. -->
+  <div id="updatePopup" class="sheet update-popup hidden" role="alertdialog" aria-labelledby="updatePopupTitle">
+    <div class="sheet-card update-card">
+      <div class="update-icon" aria-hidden="true">↻</div>
+      <h3 id="updatePopupTitle">Update available</h3>
+      <p class="update-text">Version <b id="updateVer">—</b> is ready. Reload to use the new version — your books, place and settings stay saved.</p>
+      <div class="sheet-actions update-actions">
+        <button id="btnUpdateLater" class="mini-btn">Later</button>
+        <button id="btnUpdateNow" class="primary-btn">Reload now</button>
+      </div>
+    </div>
   </div>
 
   <!-- v3: loading overlay — visible progress + timeout + retry, never hangs -->
@@ -873,7 +895,7 @@ body.focus-mode .focus-exit-btn { display: inline-flex; }
       <div class="set-note" id="offlineDiag">Offline status: checking…</div>
       <div class="set-note" id="narrTiming">Last chapter timing: —</div>
       <div class="set-note" id="kokoroNote">Voices in your browser — Kokoro for English, Microsoft Edge neural voices for Telugu and Hindi (Google voice as backup). No device voice or install is needed.</div>
-      <div class="set-note" id="appVersion">Version 3.8.5</div>
+      <div class="set-note" id="appVersion">Version 3.8.6</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1021,7 +1043,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.8.5';
+const APP_VERSION = '3.8.6';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -6080,11 +6102,12 @@ function wire() {
   // installs too. (For the 3.6.4→3.6.5 transition itself the button that
   // runs is the OLD page's plain reload, so this fix takes effect from
   // the 3.6.5→3.6.6 transition onward — see FAILURE_LOG F81.)
-  $('#btnUpdateReload').onclick = () => {
-    try { navigator.serviceWorker.getRegistration().then(r => { try { r && r.update(); } catch (e) {} }).catch(() => {}); } catch (e) {}
-    const u = new URL(location.href);
-    u.searchParams.set('v', String(Date.now()));
-    location.href = u.toString();
+  $('#btnUpdateReload').onclick = doUpdateReload;
+  const btnNow = $('#btnUpdateNow'); if (btnNow) btnNow.onclick = doUpdateReload;
+  const btnLater = $('#btnUpdateLater');
+  if (btnLater) btnLater.onclick = () => {
+    try { const v = $('#updateVer'); localStorage.setItem('epubreader.updateDismissed', v ? v.textContent : ''); } catch (e) {}
+    const pop = $('#updatePopup'); if (pop) pop.classList.add('hidden');
   };
   // Long-press (touch & hold) on reading text adds a NOTE (Play Books Notes
   // empty state). A short tap still speaks the word (tap-to-hear).
@@ -6195,12 +6218,28 @@ async function checkForUpdate() {
       source = 'version.json';
     }
     try { window.__lastCheck = { version: data && data.version, source, at: Date.now() }; } catch (e) {}
-    if (data && data.version && data.version !== APP_VERSION) showUpdateBanner();
+    if (data && data.version && data.version !== APP_VERSION) { showUpdateBanner(); showUpdatePopup(data.version); }
   } catch (e) {}
 }
 function showUpdateBanner() {
   const b = $('#updateBanner'); if (!b) return;
   b.classList.remove('hidden');
+}
+/* v3.8.6 (user request): every update pops on screen. The popup shows
+   once per new version; "Later" dismisses it for that version (the
+   thin banner stays as the reminder), and the NEXT version pops
+   again. Reload uses the same proven path as the banner button. */
+function showUpdatePopup(version) {
+  const pop = $('#updatePopup'); if (!pop) return;
+  try { if (localStorage.getItem('epubreader.updateDismissed') === version) return; } catch (e) {}
+  const v = $('#updateVer'); if (v) v.textContent = version;
+  pop.classList.remove('hidden');
+}
+function doUpdateReload() {
+  try { navigator.serviceWorker.getRegistration().then(r => { try { r && r.update(); } catch (e) {} }).catch(() => {}); } catch (e) {}
+  const u = new URL(location.href);
+  u.searchParams.set('v', String(Date.now()));
+  location.href = u.toString();
 }
 
 /* ---------------- init ---------------- */

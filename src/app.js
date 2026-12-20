@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.8.5';
+const APP_VERSION = '3.8.6';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5091,11 +5091,12 @@ function wire() {
   // installs too. (For the 3.6.4→3.6.5 transition itself the button that
   // runs is the OLD page's plain reload, so this fix takes effect from
   // the 3.6.5→3.6.6 transition onward — see FAILURE_LOG F81.)
-  $('#btnUpdateReload').onclick = () => {
-    try { navigator.serviceWorker.getRegistration().then(r => { try { r && r.update(); } catch (e) {} }).catch(() => {}); } catch (e) {}
-    const u = new URL(location.href);
-    u.searchParams.set('v', String(Date.now()));
-    location.href = u.toString();
+  $('#btnUpdateReload').onclick = doUpdateReload;
+  const btnNow = $('#btnUpdateNow'); if (btnNow) btnNow.onclick = doUpdateReload;
+  const btnLater = $('#btnUpdateLater');
+  if (btnLater) btnLater.onclick = () => {
+    try { const v = $('#updateVer'); localStorage.setItem('epubreader.updateDismissed', v ? v.textContent : ''); } catch (e) {}
+    const pop = $('#updatePopup'); if (pop) pop.classList.add('hidden');
   };
   // Long-press (touch & hold) on reading text adds a NOTE (Play Books Notes
   // empty state). A short tap still speaks the word (tap-to-hear).
@@ -5206,12 +5207,28 @@ async function checkForUpdate() {
       source = 'version.json';
     }
     try { window.__lastCheck = { version: data && data.version, source, at: Date.now() }; } catch (e) {}
-    if (data && data.version && data.version !== APP_VERSION) showUpdateBanner();
+    if (data && data.version && data.version !== APP_VERSION) { showUpdateBanner(); showUpdatePopup(data.version); }
   } catch (e) {}
 }
 function showUpdateBanner() {
   const b = $('#updateBanner'); if (!b) return;
   b.classList.remove('hidden');
+}
+/* v3.8.6 (user request): every update pops on screen. The popup shows
+   once per new version; "Later" dismisses it for that version (the
+   thin banner stays as the reminder), and the NEXT version pops
+   again. Reload uses the same proven path as the banner button. */
+function showUpdatePopup(version) {
+  const pop = $('#updatePopup'); if (!pop) return;
+  try { if (localStorage.getItem('epubreader.updateDismissed') === version) return; } catch (e) {}
+  const v = $('#updateVer'); if (v) v.textContent = version;
+  pop.classList.remove('hidden');
+}
+function doUpdateReload() {
+  try { navigator.serviceWorker.getRegistration().then(r => { try { r && r.update(); } catch (e) {} }).catch(() => {}); } catch (e) {}
+  const u = new URL(location.href);
+  u.searchParams.set('v', String(Date.now()));
+  location.href = u.toString();
 }
 
 /* ---------------- init ---------------- */
