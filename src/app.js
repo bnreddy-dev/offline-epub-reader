@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.9.8';
+const APP_VERSION = '3.9.9';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -682,7 +682,7 @@ self.onmessage = async function (e) {
         else if (loadOpts.dtype !== 'q8') { loadOpts.dtype = 'q8'; model = await mod.KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', loadOpts); }
         else throw e1;
       }
-      try { if (mod.env && mod.env.backends && mod.env.backends.onnx && mod.env.backends.onnx.wasm) mod.env.backends.onnx.wasm.numThreads = Math.min(4, (navigator.hardwareConcurrency || 1)); } catch (eT) {}
+      try { if (mod.env && mod.env.backends && mod.env.backends.onnx && mod.env.backends.onnx.wasm) mod.env.backends.onnx.wasm.numThreads = Math.min(d.threads || 4, (navigator.hardwareConcurrency || 1)); } catch (eT) {}
       self.postMessage({ type: 'loaded', id: d.id, device: dev });
     } else if (d.type === 'synth') {
       // v3.9.2: priority queue — the sentence being played jumps
@@ -704,6 +704,7 @@ function kokoroWorkerStart() {
     const blob = new Blob([KOKORO_WORKER_SRC], { type: 'text/javascript' });
     const url = URL.createObjectURL(blob);
     const w = new Worker(url, { type: 'module' });
+    w.onerror = () => { try { w.terminate(); } catch (e2) {} if (NEURAL.kokoroWorker === w) NEURAL.kokoroWorker = null; kokoroWorkerReady = null; }; // v3.9.9: rebuild after a worker crash instead of hanging
     w.onmessage = (e) => {
       const d = e.data || {};
       if (d.type === 'progress') {
@@ -801,7 +802,7 @@ async function ensureKokoroWorker() {
     const attempts = [{ device: 'auto', stall: 45000 }, { device: 'wasm', stall: 60000 }];
     for (let attempt = 0; attempt < attempts.length; attempt++) {
       try {
-        await kokoroWorkerCall({ type: 'load', device: attempts[attempt].device, dtype: await kokoroPreferredDtype() }, KOKORO_LOAD_TIMEOUT_MS, attempts[attempt].stall);
+        await kokoroWorkerCall({ type: 'load', device: attempts[attempt].device, dtype: await kokoroPreferredDtype(), threads: deviceClass() === 'phone' ? 2 : 4 }, KOKORO_LOAD_TIMEOUT_MS, attempts[attempt].stall);
         return true;
       } catch (e) {
         lastErr = e;
@@ -885,6 +886,7 @@ const kokoroWorker2Pending = new Map();
 let kokoroWorker2Seq = 0;
 function kokoroWorker2Wanted() {
   try {
+    if (deviceClass() === 'phone') return false; // v3.9.9: phones lag/crash under 2 synth workers
     if ((navigator.hardwareConcurrency || 0) < 6) return false;
     if (navigator.deviceMemory && navigator.deviceMemory < 4) return false;
     return true;
@@ -977,7 +979,7 @@ async function kokoroAudioCached(text, voice, rate) {
     return wavDecode(await hit.arrayBuffer());
   } catch (e) { return null; }
 }
-const KOKORO_AUDIO_MAX = 220; // ~2 chapters of sentences; WAV is bulky
+const KOKORO_AUDIO_MAX = 120; // v3.9.9: WAV cache trimmed harder — heavy entries pressured phone memory // ~2 chapters of sentences; WAV is bulky
 async function kokoroAudioStore(text, voice, rate, res) {
   try {
     if (!window.caches || !res || !res.samples) return;
@@ -1134,6 +1136,7 @@ async function warmEnglishChapter(chIdx, token) {
   let allOk = true;
   for (const i of order) {
     if (token !== VOICE_PREP.token || !state.meta) return false;
+    while (state.playing && token === VOICE_PREP.token) await sleep(2000); // v3.9.9: never compete with live playback
     const sn = sentences[i];
     if (!sn || sn.image) continue;
     const clean = stripEmojiForSpeech(sn.text || '');
@@ -1727,7 +1730,7 @@ async function synthesizeNeural(text, lang, opts) {
   }
   // v3.9.4: Fast English voice (Google, online) for devices too slow
   // for on-device synthesis — same gap-free GT pipeline as Telugu.
-  if (langCode(lang) === 'en' && settings.enVoice === 'google') {
+  if (langCode(lang) === 'en' && (settings.enVoice === 'google' || NEURAL.enGoogleSession)) {
     return synthesizeGoogle(clean, lang, opts);
   }
   // Kokoro (English/Hindi)
@@ -4180,7 +4183,22 @@ async function ensureEnglishBuffer(myNarr) {
   const lang = state.meta ? state.meta.language : 'en';
   if (langCode(lang) !== 'en' || settings.enVoice === 'google') return;
   const voice = neuralVoiceFor('en');
-  const want = 4;
+  // v3.9.9: playback starts as soon as the FIRST sentence is ready;
+  // the rest keep preparing in the background. Waiting for all four
+  // froze the bar at 0/4 on phones. Slow measured synth switches
+  // this session to the Fast Google voice so audio actually plays.
+  if (NEURAL.synthCps && NEURAL.synthCps < 4 && !NEURAL.enGoogleSession) {
+    NEURAL.enGoogleSession = true;
+    toast('This device prepares the natural voice slowly — Fast voice is playing now. Change it in Settings → English voice.');
+  }
+  if (NEURAL.enGoogleSession) return;
+  if (!(await kokoroModelCached().catch(() => false))) {
+    setDlProgress('Downloading English voice…', 0, 100);
+    await precacheKokoroModel(null, (loaded, total) => {
+      if (narrAlive(myNarr)) setDlProgress('Downloading English voice… ' + Math.round(loaded / 1048576) + ' / ' + Math.round((total || loaded) / 1048576) + ' MB', total ? Math.round(loaded / total * 100) : 0, 100);
+    }).catch(() => {});
+  }
+  const want = deviceClass() === 'phone' ? 2 : 4;
   let ready = 0;
   const bufT0 = Date.now();
   const bufTick = setInterval(() => {
@@ -4208,7 +4226,7 @@ async function ensureEnglishBuffer(myNarr) {
   if (jobs.length) {
     setNeuralStatus('Preparing English voice…', 'en');
     if (!(DL.active && DL.label.indexOf('Downloading') === 0)) setDlProgress('Preparing English voice…', 0, want);
-    await Promise.all(jobs);
+    await Promise.race(jobs); // v3.9.9: first ready sentence starts playback; the rest finish behind it
     clearInterval(bufTick);
     if (narrAlive(myNarr)) { setNeuralStatus(''); hideDlBar(); }
   }
@@ -5920,6 +5938,13 @@ async function init() {
   const initToken = loadToken;
   setTimeout(() => { if (loadToken === initToken) hideLoad(); }, 450); // keep the loading state visible long enough to see
   registerServiceWorker();
+  window.addEventListener('error', (ev) => {
+    try {
+      const ad = $('#appDiag');
+      if (ad) ad.textContent = 'Last app error: ' + String((ev && ev.message) || 'unknown').slice(0, 140);
+      if (!window.__errToasted) { window.__errToasted = true; toast('Something went wrong — Settings → Hard refresh usually fixes it.'); }
+    } catch (e) {}
+  });
   checkForUpdate(); // v3.1: stale-cache fix — offer reload if a newer build is live
   // v3.6.4 (F77): one check at load is the only chance — if the deploy
   // lands inside the CDN's max-age window the first check compares
