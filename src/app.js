@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.6.6';
+const APP_VERSION = '3.7.0';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -49,9 +49,9 @@ function fmtDur(sec) { const h = Math.floor(sec / 3600), m = Math.round((sec % 3
 /* The app UI language follows the BROWSER language automatically (no picker).
    Book language is auto-detected from the book content only. */
 const I18N = {
-  en: { appTitle: 'Offline EPUB Reader', appSub: 'Read or listen to any book — fully offline, free, private.', openBook: '📖 Open a book', openHint: 'EPUB or PDF — the file never leaves your device.', continueListening: 'Continue listening', continue: '▶ Continue', recentBooks: 'Recent books', noBooksYet: 'No books yet. Open an EPUB or PDF to begin.', backup: '⬇ Backup library', restore: '⬆ Restore library', storage: '🗄 Storage', voices: '🔊 Voices', languages: '🌐 Languages', chapters: 'Chapters', bookmarks: 'Bookmarks', highlights: 'Highlights', searchPh: 'Search in book…', gotoPagePh: 'Page #', go: 'Go', playBelow: '▶ Read aloud', settings: 'Settings', theme: 'Theme', themeBook: 'Book page', themeWhite: 'White', themeDark: 'Dark', direction: 'Page direction', dirVertical: 'Vertical pages', dirHorizontal: 'Horizontal flip', font: 'Font', fontSerif: 'Serif (book)', fontSans: 'Sans (clean)', fontTelugu: 'Telugu', fontSize: 'Font size', lineSpacing: 'Line spacing', voice: 'Voice', genre: 'Genre', moodFollow: 'Follow mood', sleepDefault: 'Sleep timer default', off: 'Off', largeText: 'Large text', highContrast: 'High contrast', voiceNote: 'Voices in your browser — Kokoro (English/Hindi) + Google Telugu. The book\u2019s language is detected automatically; its voice downloads when you open the book.', exportHighlights: 'Export highlights', nowMood: 'Now:', mood: 'Mood', define: 'Define', hear: '🔊 Hear', highlight: '✎ Highlight', copy: 'Copy' },
-  te: { appTitle: 'ఆఫ్‌లైన్ EPUB రీడర్', appSub: 'ఏ పుస్తకాన్నైనా చదవండి లేదా వినండి — పూర్తిగా ఆఫ్‌లైన్, ఉచితం, ప్రైవేట్.', openBook: '📖 పుస్తకం తెరవండి', openHint: 'EPUB లేదా PDF — ఫైల్ మీ పరికరాన్ని వదలదు.', continueListening: 'వినడం కొనసాగించండి', continue: '▶ కొనసాగించు', recentBooks: 'ఇటీవలి పుస్తకాలు', noBooksYet: 'ఇంకా పుస్తకాలు లేవు. ప్రారంభించడానికి EPUB లేదా PDF తెరవండి.', backup: '⬇ లైబ్రరీ బ్యాకప్', restore: '⬆ లైబ్రరీ పునరుద్ధరణ', storage: '🗄 నిల్వ', voices: '🔊 గొంతులు', languages: '🌐 భాషలు', chapters: 'అధ్యాయాలు', bookmarks: 'బుక్‌మార్కులు', highlights: 'హైలైట్లు', searchPh: 'పుస్తకంలో వెతకండి…', gotoPagePh: 'పేజీ #', go: 'వెళ్ళు', playBelow: '▶ బిగ్గరగా చదవండి', settings: 'సెట్టింగులు', theme: 'థీమ్', themeBook: 'పుస్తక పేజీ', themeWhite: 'తెలుపు', themeDark: 'చీకటి', direction: 'పేజీ దిశ', dirVertical: 'నిలువు పేజీలు', dirHorizontal: 'అడ్డంగా తిప్పండి', font: 'ఫాంట్', fontSerif: 'సెరిఫ్ (పుస్తకం)', fontSans: 'సాన్స్ (స్పష్టం)', fontTelugu: 'తెలుగు', fontSize: 'అక్షర పరిమాణం', lineSpacing: 'లైన్ అంతరం', voice: 'గొంతు', genre: 'శైలి', moodFollow: 'మూడ్ అనుసరించు', sleepDefault: 'స్లీప్ టైమర్', off: 'ఆపివేయి', largeText: 'పెద్ద అక్షరాలు', highContrast: 'అధిక కాంట్రాస్ట్', voiceNote: 'బ్రౌజర్‌లో గొంతులు — Kokoro (ఇంగ్లీష్/హిందీ) + Google తెలుగు. పుస్తక భాష ఆటోమేటిక్‌గా గుర్తించబడుతుంది; దాని గొంతు పుస్తకం తెరవగానే డౌన్‌లోడ్ అవుతుంది.', exportHighlights: 'హైలైట్లు ఎగుమతి', nowMood: 'ఇప్పుడు:', mood: 'మూడ్', define: 'అర్థం', hear: '🔊 వినండి', highlight: '✎ హైలైట్', copy: 'కాపీ' },
-  hi: { appTitle: 'ऑफ़लाइन EPUB रीडर', appSub: 'कोई भी किताब पढ़ें या सुनें — पूरी तरह ऑफ़लाइन, मुफ़्त, निजी।', openBook: '📖 किताब खोलें', openHint: 'EPUB या PDF — फ़ाइल आपके डिवाइस से बाहर नहीं जाती।', continueListening: 'सुनना जारी रखें', continue: '▶ जारी रखें', recentBooks: 'हाल की किताबें', noBooksYet: 'अभी कोई किताब नहीं। शुरू करने के लिए EPUB या PDF खोलें।', backup: '⬇ लाइब्रेरी बैकअप', restore: '⬆ लाइब्रेरी पुनर्स्थापित करें', storage: '🗄 भंडारण', voices: '🔊 आवाज़ें', languages: '🌐 भाषाएँ', chapters: 'अध्याय', bookmarks: 'बुकमार्क', highlights: 'हाइलाइट', searchPh: 'किताब में खोजें…', gotoPagePh: 'पृष्ठ #', go: 'जाएँ', playBelow: '▶ ज़ोर से पढ़ें', settings: 'सेटिंग्स', theme: 'थीम', themeBook: 'किताब का पन्ना', themeWhite: 'सफ़ेद', themeDark: 'अंधेरा', direction: 'पन्ने की दिशा', dirVertical: 'ऊर्ध्व पृष्ठ', dirHorizontal: 'क्षैतिज पलटें', font: 'फ़ॉन्ट', fontSerif: 'सेरिफ़ (किताब)', fontSans: 'सैन्स (साफ़)', fontTelugu: 'तेलुगु', fontSize: 'अक्षर आकार', lineSpacing: 'पंक्ति अंतर', voice: 'आवाज़', genre: 'शैली', moodFollow: 'मूड का पालन करें', sleepDefault: 'स्लीप टाइमर', off: 'बंद', largeText: 'बड़े अक्षर', highContrast: 'उच्च कंट्रास्ट', voiceNote: 'ब्राउज़र में आवाज़ें — Kokoro (English/Hindi) + Google Telugu. किताब की भाषा अपने आप पहचानी जाती है; उसकी आवाज़ किताब खोलते ही डाउनलोड होती है।', exportHighlights: 'हाइलाइट निर्यात करें', nowMood: 'अभी:', mood: 'मूड', define: 'अर्थ', hear: '🔊 सुनें', highlight: '✎ हाइलाइट', copy: 'कॉपी' }
+  en: { appTitle: 'Offline EPUB Reader', appSub: 'Read or listen to any book — fully offline, free, private.', openBook: '📖 Open a book', openHint: 'EPUB or PDF — the file never leaves your device.', continueListening: 'Continue listening', continue: '▶ Continue', recentBooks: 'Recent books', noBooksYet: 'No books yet. Open an EPUB or PDF to begin.', backup: '⬇ Backup library', restore: '⬆ Restore library', storage: '🗄 Storage', voices: '🔊 Voices', languages: '🌐 Languages', chapters: 'Chapters', bookmarks: 'Bookmarks', highlights: 'Highlights', searchPh: 'Search in book…', gotoPagePh: 'Page #', go: 'Go', playBelow: '▶ Read aloud', settings: 'Settings', theme: 'Theme', themeBook: 'Book page', themeWhite: 'White', themeDark: 'Dark', direction: 'Page direction', dirVertical: 'Vertical pages', dirHorizontal: 'Horizontal flip', font: 'Font', fontSerif: 'Serif (book)', fontSans: 'Sans (clean)', fontTelugu: 'Telugu', fontSize: 'Font size', lineSpacing: 'Line spacing', voice: 'Voice', genre: 'Genre', moodFollow: 'Follow mood', sleepDefault: 'Sleep timer default', off: 'Off', largeText: 'Large text', highContrast: 'High contrast', voiceNote: 'Voices in your browser — Kokoro (English) + Microsoft Edge neural voices for Telugu/Hindi (Google voice as backup). The book\u2019s language is detected automatically.', exportHighlights: 'Export highlights', edgeVoice: 'Telugu/Hindi voice', voiceFemale: 'Female voice', voiceMale: 'Male voice', nowMood: 'Now:', mood: 'Mood', define: 'Define', hear: '🔊 Hear', highlight: '✎ Highlight', copy: 'Copy' },
+  te: { appTitle: 'ఆఫ్‌లైన్ EPUB రీడర్', appSub: 'ఏ పుస్తకాన్నైనా చదవండి లేదా వినండి — పూర్తిగా ఆఫ్‌లైన్, ఉచితం, ప్రైవేట్.', openBook: '📖 పుస్తకం తెరవండి', openHint: 'EPUB లేదా PDF — ఫైల్ మీ పరికరాన్ని వదలదు.', continueListening: 'వినడం కొనసాగించండి', continue: '▶ కొనసాగించు', recentBooks: 'ఇటీవలి పుస్తకాలు', noBooksYet: 'ఇంకా పుస్తకాలు లేవు. ప్రారంభించడానికి EPUB లేదా PDF తెరవండి.', backup: '⬇ లైబ్రరీ బ్యాకప్', restore: '⬆ లైబ్రరీ పునరుద్ధరణ', storage: '🗄 నిల్వ', voices: '🔊 గొంతులు', languages: '🌐 భాషలు', chapters: 'అధ్యాయాలు', bookmarks: 'బుక్‌మార్కులు', highlights: 'హైలైట్లు', searchPh: 'పుస్తకంలో వెతకండి…', gotoPagePh: 'పేజీ #', go: 'వెళ్ళు', playBelow: '▶ బిగ్గరగా చదవండి', settings: 'సెట్టింగులు', theme: 'థీమ్', themeBook: 'పుస్తక పేజీ', themeWhite: 'తెలుపు', themeDark: 'చీకటి', direction: 'పేజీ దిశ', dirVertical: 'నిలువు పేజీలు', dirHorizontal: 'అడ్డంగా తిప్పండి', font: 'ఫాంట్', fontSerif: 'సెరిఫ్ (పుస్తకం)', fontSans: 'సాన్స్ (స్పష్టం)', fontTelugu: 'తెలుగు', fontSize: 'అక్షర పరిమాణం', lineSpacing: 'లైన్ అంతరం', voice: 'గొంతు', genre: 'శైలి', moodFollow: 'మూడ్ అనుసరించు', sleepDefault: 'స్లీప్ టైమర్', off: 'ఆపివేయి', largeText: 'పెద్ద అక్షరాలు', highContrast: 'అధిక కాంట్రాస్ట్', voiceNote: 'బ్రౌజర్‌లో గొంతులు — Kokoro (ఇంగ్లీష్) + తెలుగు/హిందీకి Microsoft Edge న్యూరల్ గొంతులు (Google గొంతు బ్యాకప్). పుస్తక భాష ఆటోమేటిక్‌గా గుర్తించబడుతుంది.', exportHighlights: 'హైలైట్లు ఎగుమతి', edgeVoice: 'తెలుగు/హిందీ గొంతు', voiceFemale: 'స్త్రీ గొంతు', voiceMale: 'పురుష గొంతు', nowMood: 'ఇప్పుడు:', mood: 'మూడ్', define: 'అర్థం', hear: '🔊 వినండి', highlight: '✎ హైలైట్', copy: 'కాపీ' },
+  hi: { appTitle: 'ऑफ़लाइन EPUB रीडर', appSub: 'कोई भी किताब पढ़ें या सुनें — पूरी तरह ऑफ़लाइन, मुफ़्त, निजी।', openBook: '📖 किताब खोलें', openHint: 'EPUB या PDF — फ़ाइल आपके डिवाइस से बाहर नहीं जाती।', continueListening: 'सुनना जारी रखें', continue: '▶ जारी रखें', recentBooks: 'हाल की किताबें', noBooksYet: 'अभी कोई किताब नहीं। शुरू करने के लिए EPUB या PDF खोलें।', backup: '⬇ लाइब्रेरी बैकअप', restore: '⬆ लाइब्रेरी पुनर्स्थापित करें', storage: '🗄 भंडारण', voices: '🔊 आवाज़ें', languages: '🌐 भाषाएँ', chapters: 'अध्याय', bookmarks: 'बुकमार्क', highlights: 'हाइलाइट', searchPh: 'किताब में खोजें…', gotoPagePh: 'पृष्ठ #', go: 'जाएँ', playBelow: '▶ ज़ोर से पढ़ें', settings: 'सेटिंग्स', theme: 'थीम', themeBook: 'किताब का पन्ना', themeWhite: 'सफ़ेद', themeDark: 'अंधेरा', direction: 'पन्ने की दिशा', dirVertical: 'ऊर्ध्व पृष्ठ', dirHorizontal: 'क्षैतिज पलटें', font: 'फ़ॉन्ट', fontSerif: 'सेरिफ़ (किताब)', fontSans: 'सैन्स (साफ़)', fontTelugu: 'तेलुगु', fontSize: 'अक्षर आकार', lineSpacing: 'पंक्ति अंतर', voice: 'आवाज़', genre: 'शैली', moodFollow: 'मूड का पालन करें', sleepDefault: 'स्लीप टाइमर', off: 'बंद', largeText: 'बड़े अक्षर', highContrast: 'उच्च कंट्रास्ट', voiceNote: 'ब्राउज़र में आवाज़ें — Kokoro (English) + तेलुगु/हिंदी के लिए Microsoft Edge न्यूरल आवाज़ें (Google आवाज़ बैकअप)। किताब की भाषा अपने आप पहचानी जाती है।', exportHighlights: 'हाइलाइट निर्यात करें', edgeVoice: 'तेलुगु/हिंदी आवाज़', voiceFemale: 'महिला आवाज़', voiceMale: 'पुरुष आवाज़', nowMood: 'अभी:', mood: 'मूड', define: 'अर्थ', hear: '🔊 सुनें', highlight: '✎ हाइलाइट', copy: 'कॉपी' }
 };
 function browserUiLang() {
   const l = (navigator.language || 'en').toLowerCase();
@@ -73,7 +73,7 @@ const SETTINGS_KEY = 'epubreader.settings.v1';
    chapter open), defPreview (auto-show definition on selection),
    offlineDict (offline dictionary on/off), brightness (30–100),
    brightnessOn, nightLight. */
-const defaults = { theme: 'book', direction: 'horizontal', font: 'serif', fontSize: 3, lineSpacing: 2, uiLang: 'en', moodFollow: true, sleepDefault: 0, largeText: false, highContrast: false, align: 'default', page3d: true, volumeKeys: false, autoReadAloud: false, defPreview: true, offlineDict: true, brightness: 100, brightnessOn: false, nightLight: false, twoPage: true };
+const defaults = { theme: 'book', direction: 'horizontal', font: 'serif', fontSize: 3, lineSpacing: 2, uiLang: 'en', moodFollow: true, sleepDefault: 0, largeText: false, highContrast: false, align: 'default', page3d: true, volumeKeys: false, autoReadAloud: false, defPreview: true, offlineDict: true, brightness: 100, brightnessOn: false, nightLight: false, twoPage: true, edgeVoice: 'female' };
 let settings = Object.assign({}, defaults);
 try { const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); settings = Object.assign({}, defaults, s); } catch (e) {}
 function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {} }
@@ -556,7 +556,7 @@ function setNeuralStatus(msg, lang) {
   NEURAL.status = msg || '';
   NEURAL.statusLang = msg ? (langCode(lang || '') || null) : null;
   const n = $('#kokoroNote');
-  if (n) n.textContent = msg || 'Voices in your browser — Kokoro (English) + Google Telugu/Hindi. The book\u2019s language is detected automatically; its voice downloads when you open the book.';
+  if (n) n.textContent = msg || 'Voices in your browser — Kokoro (English) + Microsoft Edge neural voices for Telugu/Hindi (Google voice as backup). The book\u2019s language is detected automatically.';
   updateVoicePanel();
   updateAudioBar();
 }
@@ -1066,15 +1066,277 @@ async function gtPlay(slot, text, rate, token) {
   return finished;
 }
 
+
+/* ---------------- Microsoft Edge neural voice (v3.7) ---------------- */
+/* Telugu/Hindi read-aloud now prefers Microsoft Edge's neural voices
+   (te-IN Shruti/Mohan, hi-IN Swara/Madhur) — markedly more natural than
+   the Google Translate voice. The browser speaks Edge's read-aloud
+   WebSocket protocol directly (the same surface Edge itself uses; no
+   account or API key). Every failure — offline, a blocked handshake, a
+   protocol change — falls back to the proven Google pipeline below, so
+   narration never depends on this endpoint. Synthesized MP3s are kept
+   in Cache Storage, so repeat listens work offline exactly like the
+   Google audio the service worker caches. Word-boundary metadata from
+   the service drives the word highlight, replacing the even-split
+   estimate whenever it is present. */
+const EDGE_TOKEN = '6A5AA1D4EAFF4E9FB37E23D68491D6F4';
+const EDGE_WSS = 'wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1';
+const EDGE_FALLBACK_VERSION = '143.0.3650.75';
+const EDGE_TIMEOUT_MS = 20000;
+const EDGE_CHUNK_CHARS = 350;
+const EDGE_CACHE = 'edge-tts-v1';
+const EDGE_VOICES = {
+  te: { lang: 'te-IN', female: 'te-IN-ShrutiNeural', male: 'te-IN-MohanNeural' },
+  hi: { lang: 'hi-IN', female: 'hi-IN-SwaraNeural', male: 'hi-IN-MadhurNeural' },
+};
+let edgeClockSkewMs = null;
+function edgeVoiceFor(lang) {
+  const v = EDGE_VOICES[langCode(lang)] || EDGE_VOICES.te;
+  return settings.edgeVoice === 'male' ? v.male : v.female;
+}
+function edgeGecVersion() {
+  // The service rejects handshakes whose Sec-MS-GEC-Version disagrees
+  // with the browser's Chrome/Edge version, so report the real one.
+  try {
+    const ua = navigator.userAgent || '';
+    const m = ua.match(/Edg\/(\d+\.\d+\.\d+\.\d+)/) || ua.match(/Chrome\/(\d+\.\d+\.\d+\.\d+)/);
+    if (m) return m[1];
+  } catch (e) {}
+  return EDGE_FALLBACK_VERSION;
+}
+function edgeDateString(d) {
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const p = n => String(n).padStart(2, '0');
+  return days[d.getUTCDay()] + ' ' + mon[d.getUTCMonth()] + ' ' + p(d.getUTCDate()) + ' ' + d.getUTCFullYear() + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds()) + ' GMT+0000 (Coordinated Universal Time)';
+}
+async function edgeNowMs() {
+  // Sec-MS-GEC is a 5-minute-window token; a skewed device clock 403s.
+  // Correct once per session from this origin's own Date header.
+  if (edgeClockSkewMs === null) {
+    edgeClockSkewMs = 0;
+    try {
+      const t0 = Date.now();
+      const res = await fetch(location.href, { method: 'HEAD', cache: 'no-store' });
+      const dh = res && res.headers && res.headers.get('date');
+      const serverMs = dh ? Date.parse(dh) : NaN;
+      if (isFinite(serverMs)) edgeClockSkewMs = serverMs - (t0 + (Date.now() - t0) / 2);
+    } catch (e) { /* keep 0 — most clocks are close enough */ }
+  }
+  return Date.now() + edgeClockSkewMs;
+}
+async function edgeSecMsGec() {
+  const nowSec = Math.floor((await edgeNowMs()) / 1000);
+  // Windows FILETIME ticks (100 ns) rounded down to a 5-minute window.
+  // BigInt: the tick count (~1.3e17) exceeds Number's exact range.
+  let ticks = BigInt(nowSec) + 11644473600n;
+  ticks -= ticks % 300n;
+  ticks *= 10000000n;
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(ticks.toString() + EDGE_TOKEN));
+  return Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+function edgeEscapeXml(s) {
+  return String(s || '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, ' ')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+async function edgeCacheUrl(text, voice) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(voice + '|' + text));
+  const hex = Array.from(new Uint8Array(hash)).map(b => b.toString(16).padStart(2, '0')).join('');
+  return 'https://edge-tts.cache/' + hex + '.mp3';
+}
+async function edgeCacheGet(text, voice) {
+  try {
+    if (!window.caches) return null;
+    const cache = await caches.open(EDGE_CACHE);
+    const hit = await cache.match(await edgeCacheUrl(text, voice));
+    if (!hit) return null;
+    const wordsHeader = hit.headers.get('x-edge-words');
+    return { blob: await hit.blob(), words: wordsHeader ? JSON.parse(wordsHeader) : [] };
+  } catch (e) { return null; }
+}
+async function edgeCachePut(text, voice, blob, words) {
+  try {
+    if (!window.caches) return;
+    const cache = await caches.open(EDGE_CACHE);
+    const headers = { 'Content-Type': 'audio/mpeg' };
+    if (words && words.length) headers['x-edge-words'] = JSON.stringify(words);
+    await cache.put(await edgeCacheUrl(text, voice), new Response(blob, { headers }));
+  } catch (e) { /* caching is a bonus, never a dependency */ }
+}
+/* Synthesize one chunk through Edge's read-aloud WebSocket. Resolves
+   {blob, words:[{text, offsetMs, durationMs}]}; rejects on any failure
+   so the caller can fall back to the Google pipeline. */
+async function edgeSynthesizeChunk(text, lang, cancelled) {
+  const voice = edgeVoiceFor(lang);
+  const cached = await edgeCacheGet(text, voice);
+  if (cached) return cached;
+  const v = EDGE_VOICES[langCode(lang)] || EDGE_VOICES.te;
+  const connId = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)).replace(/-/g, '');
+  const url = EDGE_WSS + '?Ocp-Apim-Subscription-Key=' + EDGE_TOKEN
+    + '&ConnectionId=' + connId
+    + '&Sec-MS-GEC=' + (await edgeSecMsGec())
+    + '&Sec-MS-GEC-Version=1-' + edgeGecVersion();
+  const result = await new Promise((resolve, reject) => {
+    let ws;
+    try { ws = new WebSocket(url); } catch (e) { reject(e); return; }
+    ws.binaryType = 'arraybuffer';
+    const chunks = [];
+    const words = [];
+    let settled = false;
+    const timer = setTimeout(() => finish(new Error('Edge TTS timed out')), EDGE_TIMEOUT_MS);
+    const cancelTimer = setInterval(() => { if (cancelled && cancelled()) finish(new Error('cancelled')); }, 250);
+    function finish(err, val) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      clearInterval(cancelTimer);
+      try { ws.close(); } catch (e) {}
+      if (err) reject(err); else resolve(val);
+    }
+    ws.onopen = () => {
+      const ts = edgeDateString(new Date(Date.now() + (edgeClockSkewMs || 0)));
+      ws.send('X-Timestamp:' + ts + '\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n'
+        + '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":false,"wordBoundaryEnabled":true},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}');
+      const reqId = (crypto.randomUUID ? crypto.randomUUID() : connId).replace(/-/g, '');
+      const ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xmlns:mstts='https://www.w3.org/2001/mstts' xml:lang='" + v.lang + "'>"
+        + "<voice name='" + voice + "'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>"
+        + edgeEscapeXml(text) + '</prosody></voice></speak>';
+      ws.send('X-RequestId:' + reqId + '\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:' + ts + 'Z\r\nPath:ssml\r\n\r\n' + ssml);
+    };
+    ws.onmessage = ev => {
+      if (typeof ev.data === 'string') {
+        const sep = ev.data.indexOf('\r\n\r\n');
+        const head = sep >= 0 ? ev.data.slice(0, sep) : ev.data;
+        if (head.indexOf('Path:audio.metadata') >= 0 && sep >= 0) {
+          try {
+            const j = JSON.parse(ev.data.slice(sep + 4));
+            (j.Metadata || []).forEach(m => {
+              if (m.Type === 'WordBoundary' && m.Data) {
+                words.push({ text: (m.Data.text && m.Data.text.Text) || '', offsetMs: Math.round((m.Data.Offset || 0) / 10000), durationMs: Math.round((m.Data.Duration || 0) / 10000) });
+              }
+            });
+          } catch (e) { /* boundaries are an enhancement, not a requirement */ }
+        } else if (head.indexOf('Path:turn.end') >= 0) {
+          if (!chunks.length) { finish(new Error('Edge TTS sent no audio')); return; }
+          finish(null, { blob: new Blob(chunks, { type: 'audio/mpeg' }), words });
+        }
+      } else if (ev.data && ev.data.byteLength > 2) {
+        const buf = new Uint8Array(ev.data);
+        const headerLen = (buf[0] << 8) + buf[1];
+        if (buf.length > 2 + headerLen) {
+          const header = new TextDecoder().decode(buf.slice(2, 2 + headerLen));
+          if (header.indexOf('Path:audio') >= 0) chunks.push(buf.slice(2 + headerLen));
+        }
+      }
+    };
+    ws.onerror = () => finish(new Error('Edge TTS connection failed'));
+    ws.onclose = () => { if (chunks.length) finish(null, { blob: new Blob(chunks, { type: 'audio/mpeg' }), words }); else finish(new Error('Edge TTS closed without audio')); };
+  });
+  edgeCachePut(text, voice, result.blob, result.words);
+  return result;
+}
+async function synthesizeEdgeSentence(clean, lang, opts) {
+  const chunks = chunkForSpeech(clean, EDGE_CHUNK_CHARS);
+  const parts = [];
+  for (const chunk of chunks) {
+    if (opts.cancelled && opts.cancelled()) throw new Error('cancelled');
+    const res = await edgeSynthesizeChunk(chunk, lang, opts.cancelled);
+    let duration = gtEstimateSec(chunk);
+    if (res.words && res.words.length) {
+      const last = res.words[res.words.length - 1];
+      duration = Math.max(0.6, (last.offsetMs + last.durationMs) / 1000);
+    }
+    parts.push({ blob: res.blob, text: chunk, words: res.words || [], duration });
+  }
+  return { format: 'edge', parts, duration: parts.reduce((a, p) => a + p.duration, 0) };
+}
+/* Play one Edge MP3 part. Word highlighting uses the service's real
+   word boundaries when their count matches the sentence's words;
+   otherwise it falls back to the even-split estimate (the Google
+   path's method). Never hangs: same watchdog discipline as gtPlay. */
+async function edgePlayPart(part, rate, token) {
+  const a = neuralAudioEl();
+  const url = URL.createObjectURL(part.blob);
+  const words = String(part.text || '').split(/\s+/).filter(Boolean);
+  const bounds = (part.words && part.words.length === words.length && words.length) ? part.words : null;
+  clearTimeout(NEURAL.wordTimer);
+  let wi = -1;
+  const tick = () => {
+    if (token !== NEURAL.playToken) return;
+    const tMs = (a.currentTime || 0) * 1000;
+    let idx;
+    if (bounds) {
+      idx = 0;
+      for (let i = 0; i < bounds.length; i++) { if (tMs >= bounds[i].offsetMs) idx = i; else break; }
+    } else {
+      const dur = (a.duration && isFinite(a.duration) && a.duration > 0) ? a.duration : part.duration;
+      idx = Math.min(words.length - 1, Math.floor((tMs / 1000) / Math.max(0.05, dur / Math.max(1, words.length))));
+    }
+    if (idx !== wi && idx >= 0) { wi = idx; markWordByIndex(idx); }
+    if (!a.ended) NEURAL.wordTimer = setTimeout(tick, 60);
+  };
+  try {
+    a.playbackRate = clamp(rate, 0.5, 2);
+    a.src = url;
+    const p = a.play();
+    if (p && p.catch) p.catch(() => {});
+    await Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('play() timed out')), 8000))]);
+  } catch (e) {
+    clearTimeout(NEURAL.wordTimer);
+    try { a.pause(); } catch (e2) {}
+    console.warn('edgePlayPart: play() failed —', e && e.name ? e.name + ': ' + e.message : e);
+    URL.revokeObjectURL(url);
+    return false;
+  }
+  NEURAL.wordTimer = setTimeout(tick, 30);
+  const dur = (a.duration && isFinite(a.duration) && a.duration > 0) ? a.duration : part.duration;
+  const finished = await new Promise(res => {
+    let done = false;
+    let watchdog = null;
+    const finish = v => {
+      if (done) return;
+      done = true;
+      clearTimeout(watchdog);
+      a.removeEventListener('ended', onEnd);
+      a.removeEventListener('error', onErr);
+      res(v);
+    };
+    const onEnd = () => finish(true);
+    const onErr = () => finish(false);
+    watchdog = setTimeout(() => finish(true), Math.max(4000, (dur / clamp(rate, 0.5, 2) + 10) * 1000));
+    a.addEventListener('ended', onEnd);
+    a.addEventListener('error', onErr);
+  });
+  clearTimeout(NEURAL.wordTimer);
+  URL.revokeObjectURL(url);
+  if (token !== NEURAL.playToken) return false;
+  return finished;
+}
+
 /* ---------------- unified synthesis + playback ---------------- */
 /* A "clip" is what one sentence becomes before it is played:
    - Kokoro: {format:'pcm', samples, sampleRate, duration}
+   - Edge:   {format:'edge', parts:[{blob, text, words, duration}]}
    - Google: {format:'gt', slot, text, duration} (slot = pooled <audio>) */
 async function synthesizeNeural(text, lang, opts) {
   opts = opts || {};
   const clean = sanitizeForSpeech(text, lang);
   if (!hasSpeakable(clean)) return { empty: true };
   if (langCode(lang) === 'te' || langCode(lang) === 'hi') {
+    // v3.7: Microsoft Edge neural voices first (Shruti/Mohan, Swara/
+    // Madhur) — far more natural than the Google Translate voice. Any
+    // Edge failure (offline, blocked handshake, protocol change) falls
+    // through to the proven Google pipeline below, unchanged.
+    try {
+      const clip = await synthesizeEdgeSentence(clean, lang, opts);
+      window.__edgeTtsLastResult = 'edge';
+      return clip;
+    } catch (e) {
+      if (opts.cancelled && opts.cancelled()) throw e;
+      window.__edgeTtsLastResult = 'google-fallback';
+      console.warn('Edge TTS unavailable — using the Google voice for this sentence:', e && e.message ? e.message : e);
+    }
     // v3.3 (F32): Google voice for Telugu AND Hindi. Kokoro cannot speak
     // Hindi — kokoro-js 1.2.1's voice list has 28 voices and zero Hindi
     // (no hf_alpha/hf_beta), and its phonemizer is English-only, so every
@@ -1120,6 +1382,14 @@ async function playClip(clip, lang, opts) {
   opts = opts || {};
   const token = ++NEURAL.playToken;
   const rate = opts.rate || 1;
+  if (clip.format === 'edge') {
+    for (const part of clip.parts) {
+      if (token !== NEURAL.playToken) return false;
+      const ok = await edgePlayPart(part, rate, token);
+      if (!ok) return false;
+    }
+    return true;
+  }
   if (clip.format === 'gt') {
     let allOk = true;
     for (const part of clip.parts) {
@@ -1223,20 +1493,24 @@ async function prefetchFrom(startIdx) {
     const s = state.sentences[idx];
     if (!s || s.image) continue;
     if (langCode(lang) === 'te' || langCode(lang) === 'hi') {
-      // Google: buffer the sentence's chunks ahead (cheap, async, off-thread)
-      // v3.6.3 (F69): Hindi uses the SAME Google pipeline as Telugu
-      // (Kokoro has no Hindi voices — v3.3 F32), so it gets the same cheap
-      // pre-buffer. Before this, Hindi fell into the Kokoro prefetch branch
-      // below, which awaited a full gtPrepare per chunk inside the loop —
-      // slow and serial, so Chapter 2 was often still cold when Play was
-      // pressed (25–30 s of silence on a hung fetch).
-      const clean = sanitizeForSpeech(s.text, lang);
-      if (!hasSpeakable(clean)) continue;
-      const chunks = chunkForSpeech(clean, GT_CHUNK_CHARS);
-      for (let i = 0; i < chunks.length; i++) {
-        const key = gtSentenceKey(chapter, idx) + '::c' + i;
-        gtAudioFor(key, googleTtsUrl(chunks[i], lang));
+      // v3.7: synthesize ahead through the same Edge-first path the
+      // narration uses (Google fallback inside synthesizeNeural), and
+      // keep the clip in the prefetch map — the narration loop already
+      // consumes it for every language. Edge clips are small MP3 blobs;
+      // holding four ahead is a few hundred KB at most.
+      const key = prefetchKey(chapter, idx);
+      if (NEURAL.prefetch.has(key)) continue;
+      const cancelled = () => myToken !== NEURAL.prefetchToken || chapter !== state.currentChapter;
+      try {
+        const p = synthesizeNeural(s.text, lang, { rate, cancelled });
+        NEURAL.prefetch.set(key, p);
+        const res = await p;
+        if (cancelled() || !state.playing) { NEURAL.prefetch.delete(key); return; }
+        NEURAL.prefetch.set(key, res);
+      } catch (e) {
+        NEURAL.prefetch.delete(key);
       }
+      if (myToken !== NEURAL.prefetchToken || chapter !== state.currentChapter || !state.playing) return;
       continue;
     }
     const key = prefetchKey(chapter, idx);
@@ -4363,6 +4637,7 @@ function wire() {
   // auto-detected from the book and shown read-only in Settings.
   $('#setMoodFollow').addEventListener('change', ev => { settings.moodFollow = ev.target.checked; saveSettings(); setMood(state.mood); });
   $('#setSleepDefault').addEventListener('change', ev => { settings.sleepDefault = parseInt(ev.target.value, 10) || 0; saveSettings(); });
+  const sev = $('#setEdgeVoice'); if (sev) sev.addEventListener('change', ev => { settings.edgeVoice = ev.target.value === 'male' ? 'male' : 'female'; saveSettings(); });
   $('#setLargeText').addEventListener('change', ev => { settings.largeText = ev.target.checked; saveSettings(); applyFont(); });
   $('#setHighContrast').addEventListener('change', ev => { settings.highContrast = ev.target.checked; saveSettings(); applyFont(); });
   document.addEventListener('keydown', ev => {
@@ -4733,6 +5008,7 @@ async function init() {
   // v3.4 (fix f): the genre is auto-detected — show it read-only.
   refreshGenreDisplay();
   const ss = $('#setSleepDefault'); if (ss) ss.value = String(settings.sleepDefault || 0);
+  const sev2 = $('#setEdgeVoice'); if (sev2) sev2.value = settings.edgeVoice === 'male' ? 'male' : 'female';
   const sm = $('#setMoodFollow'); if (sm) sm.checked = !!settings.moodFollow;
   const sl = $('#setLargeText'); if (sl) sl.checked = !!settings.largeText;
   const sh = $('#setHighContrast'); if (sh) sh.checked = !!settings.highContrast;

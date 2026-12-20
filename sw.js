@@ -15,10 +15,11 @@ const CACHE = 'gtts-v3';
    offline. Network-first so a new deploy is never hidden behind a stale
    shell; the cache is only the offline fallback. The TTS cache (gtts-v3) is
    untouched — its name is never bumped here, so cached audio survives. */
-/* v3.6.5 (U): SHELL_CACHE bumped to app-shell-v3. The cache name is also
+/* v3.7: SHELL_CACHE bumped to app-shell-v4 (Edge neural voice release).
+   v3.6.5 (U): SHELL_CACHE bumped to app-shell-v3. The cache name is also
    the per-release key for the cache-busted shell fetch (see below) — it is
    bumped every release, so one name change covers both. */
-const SHELL_CACHE = 'app-shell-v3';
+const SHELL_CACHE = 'app-shell-v4';
 const SHELL_URLS = ['./', 'index.html', 'manifest.json',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
   'icons/apple-touch-icon.png', 'og-banner.jpg', 'version.json'];
