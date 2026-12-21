@@ -20,7 +20,7 @@ const CACHE = 'gtts-v3';
    v3.6.5 (U): SHELL_CACHE bumped to app-shell-v3. The cache name is also
    the per-release key for the cache-busted shell fetch (see below) — it is
    bumped every release, so one name change covers both. */
-const SHELL_CACHE = 'app-shell-v14';
+const SHELL_CACHE = 'app-shell-v29';
 /* v3.8: offline-complete runtime caches. Fonts (Google Fonts CSS + woff2)
    and the Kokoro CDN module graph (jsdelivr) are cache-first so that after
    ONE online load, Telugu text shaping and the English voice module work
@@ -134,6 +134,21 @@ async function trimCache() {
   } catch (e) { /* best-effort only */ }
 }
 
+/* v3.9.4: cross-origin isolation (credentialless) so the Kokoro
+   WASM engine can use multiple threads via SharedArrayBuffer.
+   GitHub Pages cannot set COOP/COEP headers; the service worker
+   adds them to same-origin responses instead. */
+function withIsolationHeaders(res) {
+  return res; // v3.10.5: cross-origin isolation no longer needed (no WASM threads) — it only added process/memory overhead on phones
+  // eslint-disable-next-line no-unreachable
+  if (false) {
+  try {
+    const headers = new Headers(res.headers);
+    headers.set('Cross-Origin-Opener-Policy', 'same-origin');
+    headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  } catch (e) { return res; }
+}
 self.addEventListener('fetch', event => {
   const req = event.request;
   // v3.6: app shell — network-first, cache is only the offline fallback.
@@ -165,10 +180,13 @@ self.addEventListener('fetch', event => {
           const cache = await caches.open(SHELL_CACHE);
           cache.put(req, res.clone()).catch(() => {});
         }
-        return res;
+        return withIsolationHeaders(res);
       } catch (e) {
-        const hit = await caches.match(req, { ignoreSearch: true });
-        if (hit) return hit;
+        let hit = await caches.match(req, { ignoreSearch: true });
+        if (!hit && req.mode === 'navigate') {
+          hit = await caches.match('index.html', { ignoreSearch: true }) || await caches.match('./', { ignoreSearch: true });
+        }
+        if (hit) return withIsolationHeaders(hit);
         throw e;
       }
     })());
@@ -231,4 +249,5 @@ self.addEventListener('message', event => {
   if (event.data.type === 'clear-tts') {
     event.waitUntil(caches.delete(CACHE));
   }
-});
+});}
+

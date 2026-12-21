@@ -509,3 +509,7 @@ The client asked for more — what a top developer would add beyond the client's
 - **Auto-flip:** when the voice finishes reading a page, the next page flips automatically with the 3D effect (§15.4).
 - **Manual flip:** the user can also flip the page themselves at any time (swipe/tap), with the same 3D effect.
 - **Reading continuity is unbreakable:** the narration keeps going from exactly where it was — mid-sentence if needed — across the page turn. Turning a page must never make the reading slip, skip, restart, or lose its place. The voice, the highlight, and the bounce all continue seamlessly onto the new page. The page flip is purely visual; the narration engine and the page display are independent.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Free for readers, students and contributors.
