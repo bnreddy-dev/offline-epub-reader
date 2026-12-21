@@ -622,7 +622,7 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
           <p class="app-sub" data-i18n="appSub">Read or listen to any book — fully offline, free, private.</p>
         </div>
       </div>
-      <button id="btnHomeSettings" class="icon-btn" aria-label="Settings">⚙</button>
+      <button id="btnHomeSettings" class="icon-btn" aria-label="Settings" data-i18n-aria="settings">⚙</button>
     </header>
 
     <div class="home-actions">
@@ -660,29 +660,29 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
   <!-- ============ READER SCREEN ============ -->
   <section id="reader" class="screen hidden">
     <header id="readerHeader" class="reader-header">
-      <button id="btnBack" class="icon-btn" aria-label="Back">←</button>
+      <button id="btnBack" class="icon-btn" aria-label="Back" data-i18n-aria="ariaBack">←</button>
       <div class="header-book">
         <div id="hdrTitle" class="hdr-title">—</div>
         <div id="hdrAuthor" class="hdr-author">—</div>
       </div>
-      <button id="btnChapters" class="icon-btn" aria-label="Chapters">☰</button>
-      <button id="btnTheme" class="icon-btn" aria-label="Theme">◐</button>
-      <button id="btnFocus" class="icon-btn" aria-label="Focus mode">⛶</button>
-      <button id="btnBookmark" class="icon-btn" aria-label="Bookmark">🔖</button>
+      <button id="btnChapters" class="icon-btn" aria-label="Chapters" data-i18n-aria="chapters">☰</button>
+      <button id="btnTheme" class="icon-btn" aria-label="Theme" data-i18n-aria="theme">◐</button>
+      <button id="btnFocus" class="icon-btn" aria-label="Focus mode" data-i18n-aria="ariaFocusMode">⛶</button>
+      <button id="btnBookmark" class="icon-btn" aria-label="Bookmark" data-i18n-aria="ariaBookmark">🔖</button>
       <!-- v3.4 (fix I): a Note button — the tap/click path to add a note on
            the current sentence. Long-press also works, but a mouse cannot
            long-press reliably, and text selection is disabled (user-select:
            none) so the selection-menu Note button cannot be reached. -->
-      <button id="btnNote" class="icon-btn" aria-label="Add a note">✎</button>
-      <button id="btnReaderSettings" class="icon-btn" aria-label="Settings">⚙</button>
+      <button id="btnNote" class="icon-btn" aria-label="Add a note" data-i18n-aria="ariaAddNote">✎</button>
+      <button id="btnReaderSettings" class="icon-btn" aria-label="Settings" data-i18n-aria="settings">⚙</button>
       <!-- v3.1: 3-dot menu (Play Books reference): Remove bookmark, Read aloud, Settings, Help, Feedback -->
-      <button id="btnMenu" class="icon-btn" aria-label="Menu">⋮</button>
+      <button id="btnMenu" class="icon-btn" aria-label="Menu" data-i18n-aria="ariaMenu">⋮</button>
     </header>
 
     <!-- v3.4 (fix D): focus-mode exit — visible even when focus mode hides
          all chrome, because the ⛶ button that turns focus on lives in the
          hidden header. Without this there was no on-screen way out. -->
-    <button id="btnFocusExit" class="focus-exit-btn" aria-label="Exit focus mode">✕ Exit focus</button>
+    <button id="btnFocusExit" class="focus-exit-btn" aria-label="Exit focus mode" data-i18n-aria="ariaExitFocus">✕ Exit focus</button>
 
     <div id="moodStrip" class="mood-strip hidden">
       <span data-i18n="nowMood">Now:</span> <b id="moodName">Neutral</b>
@@ -743,14 +743,14 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
           </div>
           <!-- v3.1: on-page turn buttons (‹ ›) — a visible, reliable page-turn
                control besides swipe. Shown only in horizontal-flip mode. -->
-          <button id="btnPagePrev" class="page-turn-btn prev hidden" aria-label="Previous page">‹</button>
-          <button id="btnPageNext" class="page-turn-btn next hidden" aria-label="Next page">›</button>
+          <button id="btnPagePrev" class="page-turn-btn prev hidden" aria-label="Previous page" data-i18n-aria="ariaPrevPage">‹</button>
+          <button id="btnPageNext" class="page-turn-btn next hidden" aria-label="Next page" data-i18n-aria="ariaNextPage">›</button>
         </div>
         <!-- v3.1 footer (Play Books reference): page slider + "N pages left in
              chapter" (left) + "X%" (right). The old page counter is kept. -->
         <div id="pageFooter" class="page-footer">
           <div class="page-slider-row">
-            <input id="pageSlider" class="page-slider" type="range" min="1" max="1" value="1" step="1" aria-label="Page">
+            <input id="pageSlider" class="page-slider" type="range" min="1" max="1" value="1" step="1" aria-label="Page" data-i18n-aria="ariaPage">
             <span id="pageSliderNum" class="page-slider-num">1 / 1</span>
           </div>
           <div class="page-footer-row">
@@ -776,11 +776,11 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
     <button id="btnPlayBelow" class="play-below" data-i18n="playBelow">▶ Read aloud</button>
 
     <footer id="audioBar" class="audio-bar">
-      <button id="btnPlay" class="play-btn" aria-label="Play or pause">▶</button>
-      <button id="btnPrev" class="abtn" aria-label="Previous sentence">⏮</button>
-      <button id="btnNext" class="abtn" aria-label="Next sentence">⏭</button>
-      <button id="btnBack15" class="abtn" aria-label="Back 15 seconds">−15s</button>
-      <button id="btnFwd15" class="abtn" aria-label="Forward 15 seconds">+15s</button>
+      <button id="btnPlay" class="play-btn" aria-label="Play or pause" data-i18n-aria="ariaPlayPause">▶</button>
+      <button id="btnPrev" class="abtn" aria-label="Previous sentence" data-i18n-aria="ariaPrevSentence">⏮</button>
+      <button id="btnNext" class="abtn" aria-label="Next sentence" data-i18n-aria="ariaNextSentence">⏭</button>
+      <button id="btnBack15" class="abtn" aria-label="Back 15 seconds" data-i18n-aria="ariaBack15">−15s</button>
+      <button id="btnFwd15" class="abtn" aria-label="Forward 15 seconds" data-i18n-aria="ariaFwd15">+15s</button>
       <div class="ab-mid">
         <div id="abProgress" class="ab-progress"><div id="abProgressFill"></div></div>
         <div id="abInfo" class="ab-info">—</div>
@@ -810,16 +810,16 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
         </div>
         <div class="set-row"><span>Text size</span>
           <div class="stepper">
-            <button id="btnFontMinus" aria-label="Smaller text">−</button>
+            <button id="btnFontMinus" aria-label="Smaller text" data-i18n-aria="ariaSmallerText">−</button>
             <span id="fontSizePct" class="step-val">100%</span>
-            <button id="btnFontPlus" aria-label="Larger text">+</button>
+            <button id="btnFontPlus" aria-label="Larger text" data-i18n-aria="ariaLargerText">+</button>
           </div>
         </div>
         <div class="set-row"><span>Line spacing</span>
           <div class="stepper">
-            <button id="btnLineMinus" aria-label="Less line spacing">−</button>
+            <button id="btnLineMinus" aria-label="Less line spacing" data-i18n-aria="ariaLessLineSpacing">−</button>
             <span id="lineSpacingPct" class="step-val">120%</span>
-            <button id="btnLinePlus" aria-label="More line spacing">+</button>
+            <button id="btnLinePlus" aria-label="More line spacing" data-i18n-aria="ariaMoreLineSpacing">+</button>
           </div>
         </div>
         <label class="set-row"><span>Alignment</span>
@@ -853,9 +853,9 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
         </div>
         <div class="set-row"><span>Viewing theme</span>
           <div class="theme-swatches" id="themeSwatches">
-            <button class="swatch sw-white" data-theme="white" aria-label="White theme"></button>
-            <button class="swatch sw-cream active" data-theme="book" aria-label="Cream theme"></button>
-            <button class="swatch sw-black" data-theme="dark" aria-label="Black theme"></button>
+            <button class="swatch sw-white" data-theme="white" aria-label="White theme" data-i18n-aria="ariaWhiteTheme"></button>
+            <button class="swatch sw-cream active" data-theme="book" aria-label="Cream theme" data-i18n-aria="ariaCreamTheme"></button>
+            <button class="swatch sw-black" data-theme="dark" aria-label="Black theme" data-i18n-aria="ariaBlackTheme"></button>
           </div>
         </div>
         <div class="set-toggle">
@@ -889,7 +889,7 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
       <!-- READ ALOUD (kept exactly as before — not restyled) -->
       <div class="section-title" style="margin-top:16px">Read aloud</div>
       <label class="set-row"><span data-i18n="speed">Reading speed</span>
-        <select id="speedSel" class="speed-sel" aria-label="Speed">
+        <select id="speedSel" class="speed-sel" aria-label="Speed" data-i18n-aria="ariaSpeed">
           <option value="0.75">0.75×</option>
           <option value="1" selected>1×</option>
           <option value="1.25">1.25×</option>
@@ -1097,9 +1097,9 @@ function fmtDur(sec) { const h = Math.floor(sec / 3600), m = Math.round((sec % 3
 /* The app UI language follows the BROWSER language automatically (no picker).
    Book language is auto-detected from the book content only. */
 const I18N = {
-  en: { appTitle: 'Offline EPUB Reader', appSub: 'Read or listen to any book — fully offline, free, private.', openBook: '📖 Open a book', openHint: 'EPUB or PDF — the file never leaves your device.', continueListening: 'Continue listening', continue: '▶ Continue', recentBooks: 'Recent books', noBooksYet: 'No books yet. Open an EPUB or PDF to begin.', backup: '⬇ Backup library', restore: '⬆ Restore library', storage: '🗄 Storage', voices: '🔊 Voices', languages: '🌐 Languages', chapters: 'Chapters', bookmarks: 'Bookmarks', highlights: 'Highlights', searchPh: 'Search in book…', gotoPagePh: 'Page #', go: 'Go', playBelow: '▶ Read aloud', settings: 'Settings', theme: 'Theme', themeBook: 'Book page', themeWhite: 'White', themeDark: 'Dark', direction: 'Page direction', dirVertical: 'Vertical pages', dirHorizontal: 'Horizontal flip', font: 'Font', fontSerif: 'Serif (book)', fontSans: 'Sans (clean)', fontTelugu: 'Telugu', fontSize: 'Font size', lineSpacing: 'Line spacing', voice: 'Voice', genre: 'Genre', moodFollow: 'Follow mood', sleepDefault: 'Sleep timer default', off: 'Off', largeText: 'Large text', highContrast: 'High contrast', voiceNote: 'Your phone\u2019s own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically. The book\u2019s language is detected automatically.', exportHighlights: 'Export highlights', edgeVoice: 'Telugu/Hindi voice', voiceFemale: 'Female voice', voiceMale: 'Male voice', nowMood: 'Now:', mood: 'Mood', define: 'Define', hear: '🔊 Hear', highlight: '✎ Highlight', copy: 'Copy' },
-  te: { appTitle: 'ఆఫ్‌లైన్ EPUB రీడర్', appSub: 'ఏ పుస్తకాన్నైనా చదవండి లేదా వినండి — పూర్తిగా ఆఫ్‌లైన్, ఉచితం, ప్రైవేట్.', openBook: '📖 పుస్తకం తెరవండి', openHint: 'EPUB లేదా PDF — ఫైల్ మీ పరికరాన్ని వదలదు.', continueListening: 'వినడం కొనసాగించండి', continue: '▶ కొనసాగించు', recentBooks: 'ఇటీవలి పుస్తకాలు', noBooksYet: 'ఇంకా పుస్తకాలు లేవు. ప్రారంభించడానికి EPUB లేదా PDF తెరవండి.', backup: '⬇ లైబ్రరీ బ్యాకప్', restore: '⬆ లైబ్రరీ పునరుద్ధరణ', storage: '🗄 నిల్వ', voices: '🔊 గొంతులు', languages: '🌐 భాషలు', chapters: 'అధ్యాయాలు', bookmarks: 'బుక్‌మార్కులు', highlights: 'హైలైట్లు', searchPh: 'పుస్తకంలో వెతకండి…', gotoPagePh: 'పేజీ #', go: 'వెళ్ళు', playBelow: '▶ బిగ్గరగా చదవండి', settings: 'సెట్టింగులు', theme: 'థీమ్', themeBook: 'పుస్తక పేజీ', themeWhite: 'తెలుపు', themeDark: 'చీకటి', direction: 'పేజీ దిశ', dirVertical: 'నిలువు పేజీలు', dirHorizontal: 'అడ్డంగా తిప్పండి', font: 'ఫాంట్', fontSerif: 'సెరిఫ్ (పుస్తకం)', fontSans: 'సాన్స్ (స్పష్టం)', fontTelugu: 'తెలుగు', fontSize: 'అక్షర పరిమాణం', lineSpacing: 'లైన్ అంతరం', voice: 'గొంతు', genre: 'శైలి', moodFollow: 'మూడ్ అనుసరించు', sleepDefault: 'స్లీప్ టైమర్', off: 'ఆపివేయి', largeText: 'పెద్ద అక్షరాలు', highContrast: 'అధిక కాంట్రాస్ట్', voiceNote: 'మీ ఫోన్ గొంతే చదువుతుంది — పూర్తిగా ఆఫ్‌లైన్, సర్వర్లు లేవు, డౌన్‌లోడ్లు లేవు. భారతీయ గొంతులకే ప్రాధాన్యత. పుస్తక భాష ఆటోమేటిక్‌గా గుర్తించబడుతుంది.', exportHighlights: 'హైలైట్లు ఎగుమతి', edgeVoice: 'తెలుగు/హిందీ గొంతు', voiceFemale: 'స్త్రీ గొంతు', voiceMale: 'పురుష గొంతు', nowMood: 'ఇప్పుడు:', mood: 'మూడ్', define: 'అర్థం', hear: '🔊 వినండి', highlight: '✎ హైలైట్', copy: 'కాపీ' },
-  hi: { appTitle: 'ऑफ़लाइन EPUB रीडर', appSub: 'कोई भी किताब पढ़ें या सुनें — पूरी तरह ऑफ़लाइन, मुफ़्त, निजी।', openBook: '📖 किताब खोलें', openHint: 'EPUB या PDF — फ़ाइल आपके डिवाइस से बाहर नहीं जाती।', continueListening: 'सुनना जारी रखें', continue: '▶ जारी रखें', recentBooks: 'हाल की किताबें', noBooksYet: 'अभी कोई किताब नहीं। शुरू करने के लिए EPUB या PDF खोलें।', backup: '⬇ लाइब्रेरी बैकअप', restore: '⬆ लाइब्रेरी पुनर्स्थापित करें', storage: '🗄 भंडारण', voices: '🔊 आवाज़ें', languages: '🌐 भाषाएँ', chapters: 'अध्याय', bookmarks: 'बुकमार्क', highlights: 'हाइलाइट', searchPh: 'किताब में खोजें…', gotoPagePh: 'पृष्ठ #', go: 'जाएँ', playBelow: '▶ ज़ोर से पढ़ें', settings: 'सेटिंग्स', theme: 'थीम', themeBook: 'किताब का पन्ना', themeWhite: 'सफ़ेद', themeDark: 'अंधेरा', direction: 'पन्ने की दिशा', dirVertical: 'ऊर्ध्व पृष्ठ', dirHorizontal: 'क्षैतिज पलटें', font: 'फ़ॉन्ट', fontSerif: 'सेरिफ़ (किताब)', fontSans: 'सैन्स (साफ़)', fontTelugu: 'तेलुगु', fontSize: 'अक्षर आकार', lineSpacing: 'पंक्ति अंतर', voice: 'आवाज़', genre: 'शैली', moodFollow: 'मूड का पालन करें', sleepDefault: 'स्लीप टाइमर', off: 'बंद', largeText: 'बड़े अक्षर', highContrast: 'उच्च कंट्रास्ट', voiceNote: 'आपके फ़ोन की अपनी आवाज़ पढ़ती है — पूरी तरह ऑफ़लाइन, कोई सर्वर नहीं, कोई डाउनलोड नहीं। भारतीय आवाज़ों को प्राथमिकता मिलती है। किताब की भाषा अपने आप पहचानी जाती है।', exportHighlights: 'हाइलाइट निर्यात करें', edgeVoice: 'तेलुगु/हिंदी आवाज़', voiceFemale: 'महिला आवाज़', voiceMale: 'पुरुष आवाज़', nowMood: 'अभी:', mood: 'मूड', define: 'अर्थ', hear: '🔊 सुनें', highlight: '✎ हाइलाइट', copy: 'कॉपी' }
+  en: { appTitle: 'Offline EPUB Reader', appSub: 'Read or listen to any book — fully offline, free, private.', openBook: '📖 Open a book', openHint: 'EPUB or PDF — the file never leaves your device.', continueListening: 'Continue listening', continue: '▶ Continue', recentBooks: 'Recent books', noBooksYet: 'No books yet. Open an EPUB or PDF to begin.', backup: '⬇ Backup library', restore: '⬆ Restore library', storage: '🗄 Storage', voices: '🔊 Voices', languages: '🌐 Languages', chapters: 'Chapters', bookmarks: 'Bookmarks', highlights: 'Highlights', searchPh: 'Search in book…', gotoPagePh: 'Page #', go: 'Go', playBelow: '▶ Read aloud', settings: 'Settings', theme: 'Theme', themeBook: 'Book page', themeWhite: 'White', themeDark: 'Dark', direction: 'Page direction', dirVertical: 'Vertical pages', dirHorizontal: 'Horizontal flip', font: 'Font', fontSerif: 'Serif (book)', fontSans: 'Sans (clean)', fontTelugu: 'Telugu', fontSize: 'Font size', lineSpacing: 'Line spacing', voice: 'Voice', genre: 'Genre', moodFollow: 'Follow mood', sleepDefault: 'Sleep timer default', off: 'Off', largeText: 'Large text', highContrast: 'High contrast', voiceNote: 'Your phone\u2019s own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically. The book\u2019s language is detected automatically.', exportHighlights: 'Export highlights', edgeVoice: 'Telugu/Hindi voice', voiceFemale: 'Female voice', voiceMale: 'Male voice', nowMood: 'Now:', mood: 'Mood', define: 'Define', hear: '🔊 Hear', highlight: '✎ Highlight', copy: 'Copy', ariaBack: 'Back', ariaFocusMode: 'Focus mode', ariaBookmark: 'Bookmark', ariaAddNote: 'Add a note', ariaMenu: 'Menu', ariaExitFocus: 'Exit focus mode', ariaPrevPage: 'Previous page', ariaNextPage: 'Next page', ariaPage: 'Page', ariaPlayPause: 'Play or pause', ariaPrevSentence: 'Previous sentence', ariaNextSentence: 'Next sentence', ariaBack15: 'Back 15 seconds', ariaFwd15: 'Forward 15 seconds', ariaSmallerText: 'Smaller text', ariaLargerText: 'Larger text', ariaLessLineSpacing: 'Less line spacing', ariaMoreLineSpacing: 'More line spacing', ariaWhiteTheme: 'White theme', ariaCreamTheme: 'Cream theme', ariaBlackTheme: 'Black theme', ariaSpeed: 'Speed' },
+  te: { appTitle: 'ఆఫ్‌లైన్ EPUB రీడర్', appSub: 'ఏ పుస్తకాన్నైనా చదవండి లేదా వినండి — పూర్తిగా ఆఫ్‌లైన్, ఉచితం, ప్రైవేట్.', openBook: '📖 పుస్తకం తెరవండి', openHint: 'EPUB లేదా PDF — ఫైల్ మీ పరికరాన్ని వదలదు.', continueListening: 'వినడం కొనసాగించండి', continue: '▶ కొనసాగించు', recentBooks: 'ఇటీవలి పుస్తకాలు', noBooksYet: 'ఇంకా పుస్తకాలు లేవు. ప్రారంభించడానికి EPUB లేదా PDF తెరవండి.', backup: '⬇ లైబ్రరీ బ్యాకప్', restore: '⬆ లైబ్రరీ పునరుద్ధరణ', storage: '🗄 నిల్వ', voices: '🔊 గొంతులు', languages: '🌐 భాషలు', chapters: 'అధ్యాయాలు', bookmarks: 'బుక్‌మార్కులు', highlights: 'హైలైట్లు', searchPh: 'పుస్తకంలో వెతకండి…', gotoPagePh: 'పేజీ #', go: 'వెళ్ళు', playBelow: '▶ బిగ్గరగా చదవండి', settings: 'సెట్టింగులు', theme: 'థీమ్', themeBook: 'పుస్తక పేజీ', themeWhite: 'తెలుపు', themeDark: 'చీకటి', direction: 'పేజీ దిశ', dirVertical: 'నిలువు పేజీలు', dirHorizontal: 'అడ్డంగా తిప్పండి', font: 'ఫాంట్', fontSerif: 'సెరిఫ్ (పుస్తకం)', fontSans: 'సాన్స్ (స్పష్టం)', fontTelugu: 'తెలుగు', fontSize: 'అక్షర పరిమాణం', lineSpacing: 'లైన్ అంతరం', voice: 'గొంతు', genre: 'శైలి', moodFollow: 'మూడ్ అనుసరించు', sleepDefault: 'స్లీప్ టైమర్', off: 'ఆపివేయి', largeText: 'పెద్ద అక్షరాలు', highContrast: 'అధిక కాంట్రాస్ట్', voiceNote: 'మీ ఫోన్ గొంతే చదువుతుంది — పూర్తిగా ఆఫ్‌లైన్, సర్వర్లు లేవు, డౌన్‌లోడ్లు లేవు. భారతీయ గొంతులకే ప్రాధాన్యత. పుస్తక భాష ఆటోమేటిక్‌గా గుర్తించబడుతుంది.', exportHighlights: 'హైలైట్లు ఎగుమతి', edgeVoice: 'తెలుగు/హిందీ గొంతు', voiceFemale: 'స్త్రీ గొంతు', voiceMale: 'పురుష గొంతు', nowMood: 'ఇప్పుడు:', mood: 'మూడ్', define: 'అర్థం', hear: '🔊 వినండి', highlight: '✎ హైలైట్', copy: 'కాపీ', ariaBack: 'వెనుకకు', ariaFocusMode: 'ఫోకస్ మోడ్', ariaBookmark: 'బుక్‌మార్క్', ariaAddNote: 'గమనిక జోడించండి', ariaMenu: 'మెనూ', ariaExitFocus: 'ఫోకస్ మోడ్ నుండి బయటకు', ariaPrevPage: 'మునుపటి పేజీ', ariaNextPage: 'తదుపరి పేజీ', ariaPage: 'పేజీ', ariaPlayPause: 'ప్లే లేదా పాజ్', ariaPrevSentence: 'మునుపటి వాక్యం', ariaNextSentence: 'తదుపరి వాక్యం', ariaBack15: '15 సెకన్లు వెనుకకు', ariaFwd15: '15 సెకన్లు ముందుకు', ariaSmallerText: 'చిన్న అక్షరాలు', ariaLargerText: 'పెద్ద అక్షరాలు', ariaLessLineSpacing: 'తక్కువ లైన్ అంతరం', ariaMoreLineSpacing: 'ఎక్కువ లైన్ అంతరం', ariaWhiteTheme: 'తెలుపు థీమ్', ariaCreamTheme: 'క్రీమ్ థీమ్', ariaBlackTheme: 'నలుపు థీమ్', ariaSpeed: 'వేగం' },
+  hi: { appTitle: 'ऑफ़लाइन EPUB रीडर', appSub: 'कोई भी किताब पढ़ें या सुनें — पूरी तरह ऑफ़लाइन, मुफ़्त, निजी।', openBook: '📖 किताब खोलें', openHint: 'EPUB या PDF — फ़ाइल आपके डिवाइस से बाहर नहीं जाती।', continueListening: 'सुनना जारी रखें', continue: '▶ जारी रखें', recentBooks: 'हाल की किताबें', noBooksYet: 'अभी कोई किताब नहीं। शुरू करने के लिए EPUB या PDF खोलें।', backup: '⬇ लाइब्रेरी बैकअप', restore: '⬆ लाइब्रेरी पुनर्स्थापित करें', storage: '🗄 भंडारण', voices: '🔊 आवाज़ें', languages: '🌐 भाषाएँ', chapters: 'अध्याय', bookmarks: 'बुकमार्क', highlights: 'हाइलाइट', searchPh: 'किताब में खोजें…', gotoPagePh: 'पृष्ठ #', go: 'जाएँ', playBelow: '▶ ज़ोर से पढ़ें', settings: 'सेटिंग्स', theme: 'थीम', themeBook: 'किताब का पन्ना', themeWhite: 'सफ़ेद', themeDark: 'अंधेरा', direction: 'पन्ने की दिशा', dirVertical: 'ऊर्ध्व पृष्ठ', dirHorizontal: 'क्षैतिज पलटें', font: 'फ़ॉन्ट', fontSerif: 'सेरिफ़ (किताब)', fontSans: 'सैन्स (साफ़)', fontTelugu: 'तेलुगु', fontSize: 'अक्षर आकार', lineSpacing: 'पंक्ति अंतर', voice: 'आवाज़', genre: 'शैली', moodFollow: 'मूड का पालन करें', sleepDefault: 'स्लीप टाइमर', off: 'बंद', largeText: 'बड़े अक्षर', highContrast: 'उच्च कंट्रास्ट', voiceNote: 'आपके फ़ोन की अपनी आवाज़ पढ़ती है — पूरी तरह ऑफ़लाइन, कोई सर्वर नहीं, कोई डाउनलोड नहीं। भारतीय आवाज़ों को प्राथमिकता मिलती है। किताब की भाषा अपने आप पहचानी जाती है।', exportHighlights: 'हाइलाइट निर्यात करें', edgeVoice: 'तेलुगु/हिंदी आवाज़', voiceFemale: 'महिला आवाज़', voiceMale: 'पुरुष आवाज़', nowMood: 'अभी:', mood: 'मूड', define: 'अर्थ', hear: '🔊 सुनें', highlight: '✎ हाइलाइट', copy: 'कॉपी', ariaBack: 'पीछे', ariaFocusMode: 'फ़ोकस मोड', ariaBookmark: 'बुकमार्क', ariaAddNote: 'नोट जोड़ें', ariaMenu: 'मेनू', ariaExitFocus: 'फ़ोकस मोड से बाहर निकलें', ariaPrevPage: 'पिछला पृष्ठ', ariaNextPage: 'अगला पृष्ठ', ariaPage: 'पृष्ठ', ariaPlayPause: 'चलाएँ या रोकें', ariaPrevSentence: 'पिछला वाक्य', ariaNextSentence: 'अगला वाक्य', ariaBack15: '15 सेकंड पीछे', ariaFwd15: '15 सेकंड आगे', ariaSmallerText: 'छोटे अक्षर', ariaLargerText: 'बड़े अक्षर', ariaLessLineSpacing: 'कम पंक्ति अंतर', ariaMoreLineSpacing: 'अधिक पंक्ति अंतर', ariaWhiteTheme: 'सफ़ेद थीम', ariaCreamTheme: 'क्रीम थीम', ariaBlackTheme: 'काली थीम', ariaSpeed: 'गति' }
 };
 function browserUiLang() {
   const l = (navigator.language || 'en').toLowerCase();
@@ -1111,6 +1111,7 @@ function t(key) { const lang = settings.uiLang || 'en'; return (I18N[lang] && I1
 function applyI18n() {
   $$('[data-i18n]').forEach(n => { n.textContent = t(n.dataset.i18n); });
   $$('[data-i18n-ph]').forEach(n => { n.placeholder = t(n.dataset.i18nPh); });
+  $$('[data-i18n-aria]').forEach(n => { n.setAttribute('aria-label', t(n.dataset.i18nAria)); });
   document.documentElement.lang = settings.uiLang || 'en';
 }
 

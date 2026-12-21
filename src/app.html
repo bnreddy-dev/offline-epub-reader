@@ -89,7 +89,7 @@
           <p class="app-sub" data-i18n="appSub">Read or listen to any book — fully offline, free, private.</p>
         </div>
       </div>
-      <button id="btnHomeSettings" class="icon-btn" aria-label="Settings">⚙</button>
+      <button id="btnHomeSettings" class="icon-btn" aria-label="Settings" data-i18n-aria="settings">⚙</button>
     </header>
 
     <div class="home-actions">
@@ -127,29 +127,29 @@
   <!-- ============ READER SCREEN ============ -->
   <section id="reader" class="screen hidden">
     <header id="readerHeader" class="reader-header">
-      <button id="btnBack" class="icon-btn" aria-label="Back">←</button>
+      <button id="btnBack" class="icon-btn" aria-label="Back" data-i18n-aria="ariaBack">←</button>
       <div class="header-book">
         <div id="hdrTitle" class="hdr-title">—</div>
         <div id="hdrAuthor" class="hdr-author">—</div>
       </div>
-      <button id="btnChapters" class="icon-btn" aria-label="Chapters">☰</button>
-      <button id="btnTheme" class="icon-btn" aria-label="Theme">◐</button>
-      <button id="btnFocus" class="icon-btn" aria-label="Focus mode">⛶</button>
-      <button id="btnBookmark" class="icon-btn" aria-label="Bookmark">🔖</button>
+      <button id="btnChapters" class="icon-btn" aria-label="Chapters" data-i18n-aria="chapters">☰</button>
+      <button id="btnTheme" class="icon-btn" aria-label="Theme" data-i18n-aria="theme">◐</button>
+      <button id="btnFocus" class="icon-btn" aria-label="Focus mode" data-i18n-aria="ariaFocusMode">⛶</button>
+      <button id="btnBookmark" class="icon-btn" aria-label="Bookmark" data-i18n-aria="ariaBookmark">🔖</button>
       <!-- v3.4 (fix I): a Note button — the tap/click path to add a note on
            the current sentence. Long-press also works, but a mouse cannot
            long-press reliably, and text selection is disabled (user-select:
            none) so the selection-menu Note button cannot be reached. -->
-      <button id="btnNote" class="icon-btn" aria-label="Add a note">✎</button>
-      <button id="btnReaderSettings" class="icon-btn" aria-label="Settings">⚙</button>
+      <button id="btnNote" class="icon-btn" aria-label="Add a note" data-i18n-aria="ariaAddNote">✎</button>
+      <button id="btnReaderSettings" class="icon-btn" aria-label="Settings" data-i18n-aria="settings">⚙</button>
       <!-- v3.1: 3-dot menu (Play Books reference): Remove bookmark, Read aloud, Settings, Help, Feedback -->
-      <button id="btnMenu" class="icon-btn" aria-label="Menu">⋮</button>
+      <button id="btnMenu" class="icon-btn" aria-label="Menu" data-i18n-aria="ariaMenu">⋮</button>
     </header>
 
     <!-- v3.4 (fix D): focus-mode exit — visible even when focus mode hides
          all chrome, because the ⛶ button that turns focus on lives in the
          hidden header. Without this there was no on-screen way out. -->
-    <button id="btnFocusExit" class="focus-exit-btn" aria-label="Exit focus mode">✕ Exit focus</button>
+    <button id="btnFocusExit" class="focus-exit-btn" aria-label="Exit focus mode" data-i18n-aria="ariaExitFocus">✕ Exit focus</button>
 
     <div id="moodStrip" class="mood-strip hidden">
       <span data-i18n="nowMood">Now:</span> <b id="moodName">Neutral</b>
@@ -210,14 +210,14 @@
           </div>
           <!-- v3.1: on-page turn buttons (‹ ›) — a visible, reliable page-turn
                control besides swipe. Shown only in horizontal-flip mode. -->
-          <button id="btnPagePrev" class="page-turn-btn prev hidden" aria-label="Previous page">‹</button>
-          <button id="btnPageNext" class="page-turn-btn next hidden" aria-label="Next page">›</button>
+          <button id="btnPagePrev" class="page-turn-btn prev hidden" aria-label="Previous page" data-i18n-aria="ariaPrevPage">‹</button>
+          <button id="btnPageNext" class="page-turn-btn next hidden" aria-label="Next page" data-i18n-aria="ariaNextPage">›</button>
         </div>
         <!-- v3.1 footer (Play Books reference): page slider + "N pages left in
              chapter" (left) + "X%" (right). The old page counter is kept. -->
         <div id="pageFooter" class="page-footer">
           <div class="page-slider-row">
-            <input id="pageSlider" class="page-slider" type="range" min="1" max="1" value="1" step="1" aria-label="Page">
+            <input id="pageSlider" class="page-slider" type="range" min="1" max="1" value="1" step="1" aria-label="Page" data-i18n-aria="ariaPage">
             <span id="pageSliderNum" class="page-slider-num">1 / 1</span>
           </div>
           <div class="page-footer-row">
@@ -243,11 +243,11 @@
     <button id="btnPlayBelow" class="play-below" data-i18n="playBelow">▶ Read aloud</button>
 
     <footer id="audioBar" class="audio-bar">
-      <button id="btnPlay" class="play-btn" aria-label="Play or pause">▶</button>
-      <button id="btnPrev" class="abtn" aria-label="Previous sentence">⏮</button>
-      <button id="btnNext" class="abtn" aria-label="Next sentence">⏭</button>
-      <button id="btnBack15" class="abtn" aria-label="Back 15 seconds">−15s</button>
-      <button id="btnFwd15" class="abtn" aria-label="Forward 15 seconds">+15s</button>
+      <button id="btnPlay" class="play-btn" aria-label="Play or pause" data-i18n-aria="ariaPlayPause">▶</button>
+      <button id="btnPrev" class="abtn" aria-label="Previous sentence" data-i18n-aria="ariaPrevSentence">⏮</button>
+      <button id="btnNext" class="abtn" aria-label="Next sentence" data-i18n-aria="ariaNextSentence">⏭</button>
+      <button id="btnBack15" class="abtn" aria-label="Back 15 seconds" data-i18n-aria="ariaBack15">−15s</button>
+      <button id="btnFwd15" class="abtn" aria-label="Forward 15 seconds" data-i18n-aria="ariaFwd15">+15s</button>
       <div class="ab-mid">
         <div id="abProgress" class="ab-progress"><div id="abProgressFill"></div></div>
         <div id="abInfo" class="ab-info">—</div>
@@ -277,16 +277,16 @@
         </div>
         <div class="set-row"><span>Text size</span>
           <div class="stepper">
-            <button id="btnFontMinus" aria-label="Smaller text">−</button>
+            <button id="btnFontMinus" aria-label="Smaller text" data-i18n-aria="ariaSmallerText">−</button>
             <span id="fontSizePct" class="step-val">100%</span>
-            <button id="btnFontPlus" aria-label="Larger text">+</button>
+            <button id="btnFontPlus" aria-label="Larger text" data-i18n-aria="ariaLargerText">+</button>
           </div>
         </div>
         <div class="set-row"><span>Line spacing</span>
           <div class="stepper">
-            <button id="btnLineMinus" aria-label="Less line spacing">−</button>
+            <button id="btnLineMinus" aria-label="Less line spacing" data-i18n-aria="ariaLessLineSpacing">−</button>
             <span id="lineSpacingPct" class="step-val">120%</span>
-            <button id="btnLinePlus" aria-label="More line spacing">+</button>
+            <button id="btnLinePlus" aria-label="More line spacing" data-i18n-aria="ariaMoreLineSpacing">+</button>
           </div>
         </div>
         <label class="set-row"><span>Alignment</span>
@@ -320,9 +320,9 @@
         </div>
         <div class="set-row"><span>Viewing theme</span>
           <div class="theme-swatches" id="themeSwatches">
-            <button class="swatch sw-white" data-theme="white" aria-label="White theme"></button>
-            <button class="swatch sw-cream active" data-theme="book" aria-label="Cream theme"></button>
-            <button class="swatch sw-black" data-theme="dark" aria-label="Black theme"></button>
+            <button class="swatch sw-white" data-theme="white" aria-label="White theme" data-i18n-aria="ariaWhiteTheme"></button>
+            <button class="swatch sw-cream active" data-theme="book" aria-label="Cream theme" data-i18n-aria="ariaCreamTheme"></button>
+            <button class="swatch sw-black" data-theme="dark" aria-label="Black theme" data-i18n-aria="ariaBlackTheme"></button>
           </div>
         </div>
         <div class="set-toggle">
@@ -356,7 +356,7 @@
       <!-- READ ALOUD (kept exactly as before — not restyled) -->
       <div class="section-title" style="margin-top:16px">Read aloud</div>
       <label class="set-row"><span data-i18n="speed">Reading speed</span>
-        <select id="speedSel" class="speed-sel" aria-label="Speed">
+        <select id="speedSel" class="speed-sel" aria-label="Speed" data-i18n-aria="ariaSpeed">
           <option value="0.75">0.75×</option>
           <option value="1" selected>1×</option>
           <option value="1.25">1.25×</option>
