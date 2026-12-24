@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.19';
+const APP_VERSION = '3.10.20';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5502,16 +5502,19 @@ function wire() {
   /* v3.10.17 (user, 2026-12-24): back on the home screen asks —
      creatively — before exiting. A history trap keeps the app
      alive until he chooses "Close it". */
-  try { history.pushState({ home: true }, ''); } catch (e) {}
+  try { history.replaceState({ app: true }, ''); history.pushState({ app: true }, ''); } catch (e) {}
   let exiting = false;
   window.addEventListener('popstate', () => {
     if (exiting) { history.back(); return; }
+    // v3.10.20 (user, 2026-12-24): app-like back, never website-like.
+    // Re-arm the trap before anything else so repeated back presses
+    // can never walk into old pages or old popups.
+    try { history.pushState({ app: true }, ''); } catch (e) {}
     const drawer = $('#drawer'), sheet = document.querySelector('.sheet:not(.hidden)');
-    if (drawer && drawer.classList.contains('open')) { closeDrawer('back'); try { history.pushState({ reader: true }, ''); } catch (e) {} return; }
-    if (sheet && sheet.id !== 'exitPopup') { sheet.classList.add('hidden'); try { history.pushState({ reader: true }, ''); } catch (e) {} return; }
+    if (drawer && drawer.classList.contains('open')) { closeDrawer('back'); return; }
+    if (sheet && sheet.id !== 'exitPopup') { sheet.classList.add('hidden'); return; }
     if (!$('#reader').classList.contains('hidden')) { goLibraryKeepPlaying(); return; }
     // Home screen back: ask before exit.
-    try { history.pushState({ home: true }, ''); } catch (e) {}
     const pop = $('#exitPopup');
     if (pop && pop.classList.contains('hidden')) {
       const last = library[0];
@@ -6055,9 +6058,9 @@ async function checkForUpdate() {
          — only the thin banner stays. */
       showUpdateBanner();
       let shown = null;
-      try { shown = sessionStorage.getItem('epubreader.updatePopupShown'); } catch (e) {}
-      if (shown !== '1') {
-        try { sessionStorage.setItem('epubreader.updatePopupShown', '1'); } catch (e) {}
+      try { shown = localStorage.getItem('epubreader.updatePopupShownFor'); } catch (e) {}
+      if (shown !== data.version) {
+        try { localStorage.setItem('epubreader.updatePopupShownFor', data.version); } catch (e) {}
         showUpdatePopup(data.version);
       }
     }
