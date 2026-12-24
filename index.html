@@ -1028,7 +1028,7 @@ body.listening .page .sentence.speaking { opacity: 1; }
         <span class="set-value">Device voice only</span>
       </div>
       <div class="set-note" id="kokoroNote">Your phone's own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically.</div>
-      <div class="set-note" id="appVersion">Version 3.12.2</div>
+      <div class="set-note" id="appVersion">Version 3.12.3</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1197,7 +1197,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.12.2';
+const APP_VERSION = '3.12.3';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -7409,24 +7409,35 @@ function showUpdatePopup(version) {
    (epubreader-books-v1) and IndexedDB/localStorage, so books,
    bookmarks, notes and settings stay safe; voices simply download
    once more on next use. */
-async function hardRefresh() {
-  const btn = $('#btnHardRefresh');
-  if (btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
+/* v3.12.3 (user, 2026-12-25): Reload on every update = HARD REFRESH.
+   What STAYS: books (IndexedDB + book cache), reading progress,
+   bookmarks/notes/highlights, settings, stats — all user data.
+   What GOES: every other cache (app shell, fonts, runtime, chapter
+   and audio caches) and stale update gates from older versions, so
+   the new build starts completely clean. */
+async function hardRefreshCore() {
+  try {
+    if (window.caches) {
+      const names = await caches.keys();
+      await Promise.all(names.filter(n => n !== BOOK_CACHE).map(n => caches.delete(n)));
+    }
+  } catch (e) {}
+  try { localStorage.removeItem('epubreader.updatePopupShownFor'); } catch (e) {}
+  try { sessionStorage.removeItem('epubreader.updateDismissed'); } catch (e) {}
   try {
     if (navigator.serviceWorker) {
       const r = await navigator.serviceWorker.getRegistration().catch(() => null);
       if (r) await Promise.race([r.update(), sleep(2000)]).catch(() => {});
     }
   } catch (e) {}
-  try {
-    if (window.caches) {
-      const names = await caches.keys();
-      await Promise.all(names.filter(n => n.indexOf('app-shell-') === 0).map(n => caches.delete(n)));
-    }
-  } catch (e) {}
   const u = new URL(location.href);
   u.searchParams.set('v', String(Date.now()));
   location.href = u.toString();
+}
+async function hardRefresh() {
+  const btn = $('#btnHardRefresh');
+  if (btn) { btn.disabled = true; btn.textContent = 'Refreshing…'; }
+  await hardRefreshCore();
 }
 async function clearAppCaches() {
   const btn = $('#btnClearCache');
@@ -7458,21 +7469,7 @@ async function doUpdateReload() {
   // service worker update, then navigate cache-busted. Books,
   // place and settings are untouched.
   ['#btnUpdateNow', '#btnUpdateReload'].forEach(sel => { const b = $(sel); if (b) { b.disabled = true; b.textContent = 'Reloading…'; } });
-  try {
-    if (window.caches) {
-      const names = await caches.keys();
-      await Promise.all(names.filter(n => n.indexOf('app-shell-') === 0).map(n => caches.delete(n)));
-    }
-  } catch (e) {}
-  try {
-    if (navigator.serviceWorker) {
-      const r = await navigator.serviceWorker.getRegistration().catch(() => null);
-      if (r) await Promise.race([r.update(), sleep(2000)]).catch(() => {});
-    }
-  } catch (e) {}
-  const u = new URL(location.href);
-  u.searchParams.set('v', String(Date.now()));
-  location.href = u.toString();
+  await hardRefreshCore();
 }
 
 /* ---------------- init ---------------- */
