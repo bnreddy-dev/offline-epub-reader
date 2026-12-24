@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.12.5';
+const APP_VERSION = '3.12.6';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5630,7 +5630,7 @@ function wire() {
   /* v3.10.17 (user, 2026-12-24): back on the home screen asks —
      creatively — before exiting. A history trap keeps the app
      alive until he chooses "Close it". */
-  try { history.replaceState({ app: true }, ''); history.pushState({ app: true }, ''); } catch (e) {}
+  try { history.replaceState({ app: true }, ''); history.pushState({ app: true }, ''); history.pushState({ app: true }, ''); } catch (e) {}
   let exiting = false;
   /* v3.12.4 (user, 2026-12-25: back still walks browser-like into old
      documents with the update popup/header; "inka PWA app endhuku
@@ -5660,13 +5660,13 @@ function wire() {
        direct close without exit question): rapid backs are ONE back.
        The trap re-arms first, and repeats inside 400ms are swallowed
        so a double-tap can never race past the exit question. */
+    /* Trap depth 2, re-armed FIRST — even for a debounced repeat —
+       so a rapid second back always lands on a trap entry inside
+       this document, never on an old document. */
+    try { history.pushState({ app: true }, ''); history.pushState({ app: true }, ''); } catch (e) {}
     const now = Date.now();
     if (now - lastBackAt < 400) return;
     lastBackAt = now;
-    // v3.10.20 (user, 2026-12-24): app-like back, never website-like.
-    // Re-arm the trap before anything else so repeated back presses
-    // can never walk into old pages or old popups.
-    try { history.pushState({ app: true }, ''); } catch (e) {}
     const drawer = $('#drawer'), sheet = document.querySelector('.sheet:not(.hidden)');
     if (drawer && drawer.classList.contains('open')) { closeDrawer('back'); return; }
     if (sheet && sheet.id !== 'exitPopup') { sheet.classList.add('hidden'); return; }
@@ -5684,7 +5684,10 @@ function wire() {
       pop.classList.remove('hidden');
     }
   }
-  if (!navApi) window.addEventListener('popstate', handleAppBack);
+  /* Both paths registered: Navigation API where it truly fires,
+     popstate everywhere. The 400ms debounce dedupes a back that
+     fires both, and the trap re-arms before the debounce return. */
+  window.addEventListener('popstate', handleAppBack);
   /* v3.12.0 (Audible Car Mode): giant glanceable controls. */
   const car = $('#carMode');
   const syncCar = () => { const t = $('#carTitle'); if (t && state.meta) t.textContent = state.meta.title; const b = $('#carPlay'); if (b) b.textContent = state.playing ? '⏸' : '▶'; };
