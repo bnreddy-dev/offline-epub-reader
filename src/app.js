@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.24';
+const APP_VERSION = '3.11.0';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -3773,7 +3773,19 @@ function updatePageFooter() {
   // and the bottom page slider.
   const chPages = (state.pages && state.pages.length) || 1;
   const left = Math.max(0, chPages - state.currentPage - perView());
-  const pl = $('#pagesLeft'); if (pl) pl.textContent = left + (left === 1 ? ' page left in chapter' : ' pages left in chapter');
+  const pl = $('#pagesLeft');
+  if (pl) {
+    /* v3.11.0 (Kindle): tap footer cycles pages-left / time-left. */
+    if (state.footerMode === 'time') {
+      let chars = 0;
+      for (let i = state.sentenceIndex || 0; i < state.sentences.length; i++) chars += (state.sentences[i].text || '').length;
+      const mins = Math.max(1, Math.round(chars / (15 * 60 * (state.speed || 1))));
+      pl.textContent = '~' + mins + ' min left in chapter';
+    } else {
+      pl.textContent = left + (left === 1 ? ' page left in chapter' : ' pages left in chapter');
+    }
+    if (!pl.dataset.wired) { pl.dataset.wired = '1'; pl.title = 'Tap: pages / time left'; pl.onclick = () => { state.footerMode = state.footerMode === 'time' ? 'pages' : 'time'; updatePageFooter(); }; }
+  }
   const pct = total > 0 ? Math.round((cur / total) * 100) : 0;
   const pp = $('#pagePct'); if (pp) pp.textContent = pct + '%';
   const sl = $('#pageSlider');
@@ -4345,6 +4357,36 @@ async function ensureEnglishBuffer(myNarr) {
     if (narrAlive(myNarr)) { setNeuralStatus(''); hideDlBar(); }
   }
 }
+/* v3.11.0 ELITE: Wake Lock (screen stays on while listening — TTS dies
+   on lock), Media Session (lock-screen/headset controls + cover art),
+   reading-ruler class. Reference: Audible/Kindle behaviour. */
+let wakeLock = null;
+async function acquireWakeLock() {
+  try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) {}
+}
+function releaseWakeLock() { try { if (wakeLock) { wakeLock.release(); wakeLock = null; } } catch (e) {} }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.playing) acquireWakeLock(); });
+function updateMediaSession() {
+  try {
+    if (!('mediaSession' in navigator) || !state.meta) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: state.meta.title || 'Book',
+      artist: state.meta.author || '',
+      album: 'Chapter ' + (state.currentChapter + 1) + ' of ' + state.chapters.length,
+      artwork: state.meta.coverUrl ? [{ src: state.meta.coverUrl, sizes: '512x512' }] : []
+    });
+    navigator.mediaSession.playbackState = state.playing ? 'playing' : 'paused';
+    navigator.mediaSession.setActionHandler('play', () => { if (!state.playing) playNarration(); });
+    navigator.mediaSession.setActionHandler('pause', () => { if (state.playing) pauseNarration(); });
+    navigator.mediaSession.setActionHandler('previoustrack', () => { const b = $('#btnPrev'); if (b) b.click(); });
+    navigator.mediaSession.setActionHandler('nexttrack', () => { const b = $('#btnNext'); if (b) b.click(); });
+  } catch (e) {}
+}
+function listeningUi(on) {
+  document.body.classList.toggle('listening', !!on);
+  if (on) { acquireWakeLock(); } else { releaseWakeLock(); }
+  updateMediaSession();
+}
 function playNarration() {
   NEURAL.miniPaused = false;
   setTimeout(updateMiniPlayer, 0);
@@ -4354,6 +4396,7 @@ function playNarration() {
   NEURAL.consecFail = 0;
   NEURAL.slowRetries = 0;
   state.playing = true;
+  listeningUi(true);
   state.followNarration = true; // resuming re-attaches the view to the narration
   $('#btnPlay').textContent = '⏸';
   $('#btnPlayBelow').textContent = '⏸ Pause';
@@ -4364,6 +4407,7 @@ function playNarration() {
 }
 function pauseNarration() {
   state.playing = false;
+  listeningUi(false);
   if (state.meta) NEURAL.miniPaused = true;
   setTimeout(updateMiniPlayer, 0);
   if (NEURAL.slowRetryTimer) { clearTimeout(NEURAL.slowRetryTimer); NEURAL.slowRetryTimer = null; }
@@ -4388,6 +4432,7 @@ function pauseNarration() {
 }
 function stopNarration(resetBtn) {
   state.playing = false;
+  listeningUi(false);
   NEURAL.miniPaused = false;
   setTimeout(updateMiniPlayer, 0);
   state.followNarration = true;
@@ -4988,6 +5033,10 @@ function renderContinueCard() {
   card.classList.remove('hidden');
   $('#continueTitle').textContent = last.title + ' — ' + (last.author || '');
   $('#continuePos').textContent = 'Chapter ' + ((last.lastChapter || 0) + 1) + ' of ' + (last.chapters || '?') + ' · ' + (last.progress || 0) + '%';
+  const cov = $('#continueCover');
+  if (cov) { if (last.coverUrl) { cov.src = last.coverUrl; cov.classList.remove('hidden'); } else cov.classList.add('hidden'); }
+  const fill = $('#continueBarFill');
+  if (fill) fill.style.width = Math.min(100, Math.max(0, last.progress || 0)) + '%';
   const recapEl = $('#continueRecap');
   try {
     const auto = JSON.parse(localStorage.getItem('epubreader.auto.' + last.id) || 'null');
@@ -5341,6 +5390,13 @@ $('#selectionMenu') && $('#selectionMenu').addEventListener('click', ev => {
 const pageClickHandler = ev => {
   // v3.2: a drag-curl release is not a tap — never speak a word for it.
   if (suppressClick) return;
+  /* v3.11.0 (Apple Books): margin taps turn the page. */
+  if (perView() === 1 && !window.getSelection().toString()) {
+    const r = ev.currentTarget.getBoundingClientRect();
+    const x = (ev.clientX - r.left) / Math.max(1, r.width);
+    if (x < 0.14) { const b = $('#btnPagePrev'); if (b) b.click(); return; }
+    if (x > 0.86) { const b = $('#btnPageNext'); if (b) b.click(); return; }
+  }
   const wEl = ev.target.closest('.w');
   if (wEl && wEl.textContent) {
     const lang = state.meta ? state.meta.language : 'en';

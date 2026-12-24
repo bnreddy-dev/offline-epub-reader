@@ -588,3 +588,16 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
 #reader.immersive .page .rd, #reader.immersive .page p { text-shadow: 0 1px 10px color-mix(in srgb, var(--bg) 65%, transparent); }
 #reader.immersive .mood-strip { background: transparent; border-bottom-color: transparent; color: #fff; }
 #reader.immersive .mood-strip * { color: #fff; }
+
+/* v3.11.0 ELITE batch (reference: Play Books / Audible / Kindle / Apple Books) */
+.continue-cover { width: 64px; height: 96px; object-fit: cover; border-radius: 6px; box-shadow: var(--paper-shadow); flex: none; }
+.continue-bar { height: 5px; border-radius: 3px; background: var(--border); margin-top: 8px; overflow: hidden; }
+#continueBarFill { height: 100%; width: 0; background: var(--accent); border-radius: 3px; transition: width .4s ease; }
+/* Reading ruler (Kindle): while listening, non-speaking sentences dim */
+body.listening .page .sentence { opacity: .42; transition: opacity .35s ease; }
+body.listening .page .sentence.speaking { opacity: 1; }
+#pagesLeft { cursor: pointer; }
+@media (prefers-reduced-motion: reduce) {
+  .page.flip-out, .page.flip-in { animation: none; }
+  * { transition-duration: .01ms !important; }
+}
