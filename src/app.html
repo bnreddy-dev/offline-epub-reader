@@ -110,6 +110,7 @@
       <button id="btnContinue" class="primary-btn" data-i18n="continue">▶ Continue</button>
     </div>
 
+    <div id="statsStrip" class="stats-strip hidden"></div>
     <h2 class="section-title" data-i18n="recentBooks">Recent books</h2>
     <div id="recentList" class="recent-list">
       <div class="empty-note" data-i18n="noBooksYet">No books yet. Open an EPUB or PDF to begin.</div>
@@ -251,11 +252,21 @@
       <button id="btnNext" class="abtn" aria-label="Next sentence">⏭</button>
       <button id="btnBack15" class="abtn" aria-label="Back 15 seconds">−15s</button>
       <button id="btnFwd15" class="abtn" aria-label="Forward 15 seconds">+15s</button>
+      <button id="btnCarMode" class="abtn" aria-label="Car mode">🚗</button>
       <div class="ab-mid">
         <div id="abProgress" class="ab-progress"><div id="abProgressFill"></div></div>
         <div id="abInfo" class="ab-info">—</div>
       </div>
     </footer>
+      <div id="carMode" class="car-mode hidden">
+      <div id="carTitle" class="car-title"></div>
+      <button id="carPlay" class="car-play" aria-label="Play or pause">▶</button>
+      <div class="car-row">
+        <button id="carBack" class="car-btn">−15s</button>
+        <button id="carBookmark" class="car-btn">🔖</button>
+        <button id="carExit" class="car-btn">✕ Exit</button>
+      </div>
+    </div>
   </section>
 
   <!-- ============ SETTINGS SHEET ============ -->
@@ -402,7 +413,7 @@
         <span class="set-value">Device voice only</span>
       </div>
       <div class="set-note" id="kokoroNote">Your phone's own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically.</div>
-      <div class="set-note" id="appVersion">Version 3.11.0</div>
+      <div class="set-note" id="appVersion">Version 3.12.0</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -486,6 +497,7 @@
     <button data-min="15">15 min</button>
     <button data-min="30">30 min</button>
     <button data-min="60">60 min</button>
+    <button data-min="chapter">End of chapter</button>
   </div>
   <div id="moodMenu" class="sleep-menu hidden"></div>
 </div>

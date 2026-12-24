@@ -601,3 +601,15 @@ body.listening .page .sentence.speaking { opacity: 1; }
   .page.flip-out, .page.flip-in { animation: none; }
   * { transition-duration: .01ms !important; }
 }
+
+/* v3.12.0 ELITE batch 2 */
+.stats-strip { display: flex; gap: 10px; margin: 4px 0 10px; }
+.stats-strip .stat { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; text-align: center; }
+.stats-strip .stat b { display: block; font-size: 20px; color: var(--accent); }
+.stats-strip .stat span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.car-mode { position: fixed; inset: 0; z-index: 80; background: #000; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
+.car-mode.hidden { display: none; }
+.car-title { font-size: 22px; font-weight: 700; text-align: center; padding: 0 24px; }
+.car-play { width: 150px; height: 150px; border-radius: 50%; border: none; background: var(--accent); color: var(--accent-text); font-size: 56px; }
+.car-row { display: flex; gap: 16px; }
+.car-btn { min-width: 96px; min-height: 64px; border-radius: 16px; border: 1px solid #444; background: #1a1a1a; color: #fff; font-size: 20px; }

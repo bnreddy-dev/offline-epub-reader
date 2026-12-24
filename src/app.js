@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.11.0';
+const APP_VERSION = '3.12.0';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -4386,6 +4386,37 @@ function listeningUi(on) {
   document.body.classList.toggle('listening', !!on);
   if (on) { acquireWakeLock(); } else { releaseWakeLock(); }
   updateMediaSession();
+  /* v3.12.0 (Apple Reading Goals): listening minutes + streak, local only. */
+  clearInterval(state._statsTick);
+  if (on) state._statsTick = setInterval(() => {
+    try {
+      const key = 'epubreader.stats';
+      const stats = JSON.parse(localStorage.getItem(key) || '{}');
+      const day = new Date().toISOString().slice(0, 10);
+      stats[day] = (stats[day] || 0) + 10;
+      localStorage.setItem(key, JSON.stringify(stats));
+    } catch (e) {}
+  }, 10000);
+}
+function renderStats() {
+  const strip = $('#statsStrip');
+  if (!strip) return;
+  let stats = {};
+  try { stats = JSON.parse(localStorage.getItem('epubreader.stats') || '{}'); } catch (e) {}
+  const day = new Date().toISOString().slice(0, 10);
+  const todayMin = Math.round((stats[day] || 0) / 60);
+  let streak = 0;
+  const d = new Date();
+  for (;;) {
+    const k = d.toISOString().slice(0, 10);
+    if ((stats[k] || 0) >= 60) { streak++; d.setDate(d.getDate() - 1); }
+    else if (k === day) { d.setDate(d.getDate() - 1); }
+    else break;
+  }
+  if (!todayMin && !streak) { strip.classList.add('hidden'); return; }
+  strip.classList.remove('hidden');
+  strip.innerHTML = '<div class="stat"><b>' + todayMin + ' min</b><span>Listened today</span></div>' +
+    '<div class="stat"><b>' + streak + (streak === 1 ? ' day' : ' days') + '</b><span>Streak</span></div>';
 }
 function playNarration() {
   NEURAL.miniPaused = false;
@@ -4455,6 +4486,13 @@ function stopNarration(resetBtn) {
 }
 async function advanceChapterOrStop() {
   markChapterComplete(state.currentChapter);
+  /* v3.12.0 (Audible): sleep timer "End of chapter". */
+  if (settings.sleepDefault === 'chapter' && state.playing) {
+    settings.sleepDefault = 0; saveSettings();
+    pauseNarration();
+    toast('Sleep timer: chapter finished');
+    return;
+  }
   narrTimingReport();
   const next = nextNarratableChapter(state.currentChapter + 1);
   if (next == null) {
@@ -4522,6 +4560,7 @@ function prevSentence() {
 function startSleepTimer() {
   clearTimeout(state.sleepTimerId);
   const mins = settings.sleepDefault || 0;
+  if (mins === 'chapter') return; // handled in advanceChapterOrStop
   if (!mins) return;
   state.sleepEndsAt = Date.now() + mins * 60000;
   state.sleepTimerId = setTimeout(() => { pauseNarration(); toast('Sleep timer stopped playback'); }, mins * 60000);
@@ -4802,7 +4841,7 @@ function setDirection(dir) {
 function showScreen(name) {
   $('#home').classList.toggle('hidden', name !== 'home');
   $('#reader').classList.toggle('hidden', name !== 'reader');
-  if (name === 'home') { renderLibrary(); renderContinueCard(); }
+  if (name === 'home') { renderLibrary(); renderContinueCard(); renderStats(); }
   updateMiniPlayer();
 }
 /* v3.10.7 (user, 2026-12-24): back from a book goes to book
@@ -5330,7 +5369,13 @@ async function searchBook(q) {
   if (!hits.length) { res.appendChild(el('div', null, 'No matches')); return; }
   hits.forEach(h => {
     const d = el('div', null, (state.chapters[h.ch] ? state.chapters[h.ch].title : '') + ' — ' + h.text.slice(0, 80));
-    d.onclick = () => { loadChapter(h.ch); closeDrawer('search-pick'); };
+    d.onclick = async () => {
+      await loadChapter(h.ch);
+      closeDrawer('search-pick');
+      const ql = q.toLowerCase();
+      const idx = state.sentences.findIndex(sn => (sn.text || '').toLowerCase().indexOf(ql) >= 0);
+      if (idx >= 0) { state.sentenceIndex = idx; buildSentenceSpans(); scrollToSentence(); savePosition(); }
+    };
     res.appendChild(d);
   });
 }
@@ -5610,6 +5655,19 @@ function wire() {
       pop.classList.remove('hidden');
     }
   });
+  /* v3.12.0 (Audible Car Mode): giant glanceable controls. */
+  const car = $('#carMode');
+  const syncCar = () => { const t = $('#carTitle'); if (t && state.meta) t.textContent = state.meta.title; const b = $('#carPlay'); if (b) b.textContent = state.playing ? '⏸' : '▶'; };
+  const btnCar = $('#btnCarMode');
+  if (btnCar && car) btnCar.onclick = () => { car.classList.remove('hidden'); syncCar(); };
+  const carPlay = $('#carPlay');
+  if (carPlay) carPlay.onclick = () => { playNarration(); setTimeout(syncCar, 50); };
+  const carBack = $('#carBack');
+  if (carBack) carBack.onclick = () => { const b = $('#btnBack15'); if (b) b.click(); };
+  const carBm = $('#carBookmark');
+  if (carBm) carBm.onclick = () => addBookmark(false);
+  const carExit = $('#carExit');
+  if (carExit && car) carExit.onclick = () => car.classList.add('hidden');
   const btnExitNo = $('#btnExitNo'), btnExitYes = $('#btnExitYes');
   if (btnExitNo) btnExitNo.onclick = () => $('#exitPopup').classList.add('hidden');
   if (btnExitYes) btnExitYes.onclick = () => {
@@ -5683,9 +5741,9 @@ function wire() {
   $('#sleepMenu').addEventListener('click', ev => {
     const min = ev.target.dataset && ev.target.dataset.min;
     if (min == null) return;
-    settings.sleepDefault = parseInt(min, 10) || 0; saveSettings();
+    settings.sleepDefault = min === 'chapter' ? 'chapter' : (parseInt(min, 10) || 0); saveSettings();
     $('#sleepMenu').classList.add('hidden');
-    toast(min === '0' ? 'Sleep timer off' : 'Sleep timer: ' + min + ' min');
+    toast(min === '0' ? 'Sleep timer off' : min === 'chapter' ? 'Sleep timer: end of chapter' : 'Sleep timer: ' + min + ' min');
     if (state.playing) startSleepTimer();
   });
   $('#searchInput').addEventListener('input', ev => searchBook(ev.target.value));
