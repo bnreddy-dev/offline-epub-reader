@@ -577,3 +577,14 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
    dialog buttons. Sheets now sit above the mini player. */
 .sheet { z-index: 90; }
 #exitPopup { align-items: center; z-index: 96; }
+
+/* v3.10.21 (user, 2026-12-24): true immersive — the COVER is the
+   screen. Fade 0 at top rising to 100 at bottom; blur follows the
+   same gradient (sharp top, blurred bottom); text sits over the
+   faded part with no solid page card. */
+#readerBackdrop::before { content: ''; position: absolute; inset: -6%; background-image: inherit; background-size: cover; background-position: center top; filter: blur(22px) saturate(1.15); -webkit-mask-image: linear-gradient(to bottom, transparent 18%, black 88%); mask-image: linear-gradient(to bottom, transparent 18%, black 88%); }
+#readerBackdrop::after { background: linear-gradient(to bottom, rgba(0,0,0,.28) 0%, rgba(0,0,0,0) 22%, color-mix(in srgb, var(--bg) 38%, transparent) 55%, color-mix(in srgb, var(--bg) 82%, transparent) 82%, var(--bg) 100%); }
+#reader.immersive .page { background: transparent; border-color: transparent; box-shadow: none; }
+#reader.immersive .page .rd, #reader.immersive .page p { text-shadow: 0 1px 10px color-mix(in srgb, var(--bg) 65%, transparent); }
+#reader.immersive .mood-strip { background: transparent; border-bottom-color: transparent; color: #fff; }
+#reader.immersive .mood-strip * { color: #fff; }
