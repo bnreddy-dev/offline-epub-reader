@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.6';
+const APP_VERSION = '3.10.7';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1723,15 +1723,18 @@ function refreshDeviceVoices() {
 }
 function deviceVoiceFor(lang, indianOnly) {
   if (!window.speechSynthesis) return null;
-  if (!DEVICE_VOICES.length) refreshDeviceVoices();
+  refreshDeviceVoices(); // v3.10.7: always fresh — a voice changed in phone Settings (Accessibility) must reflect here
   const code = langCode(lang);
   const matches = DEVICE_VOICES.filter(v => v.lang && v.lang.toLowerCase().indexOf(code) === 0);
   if (!matches.length) return null;
-  // Indian voices first (en-IN / te-IN / hi-IN), local (offline) first.
+  // The voice the user picked in phone Settings wins for its language.
+  const userPick = matches.find(v => v.default);
+  if (userPick) return userPick;
+  // Otherwise select by region: Indian voices first (en-IN / te-IN / hi-IN), local (offline) first.
   const indian = matches.filter(v => v.lang.toLowerCase() === code + '-in');
   const pool = indian.length ? indian : (indianOnly ? [] : matches);
   if (!pool.length) return null;
-  return pool.find(v => v.localService) || pool.find(v => v.default) || pool[0];
+  return pool.find(v => v.localService) || pool[0];
 }
 function deviceChunks(text) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -4335,6 +4338,8 @@ async function ensureEnglishBuffer(myNarr) {
   }
 }
 function playNarration() {
+  NEURAL.miniPaused = false;
+  setTimeout(updateMiniPlayer, 0);
   if (!state.meta || !state.sentences.length) return;
   if (state.playing) { pauseNarration(); return; }
   NEURAL.narrationToken++;
@@ -4351,6 +4356,8 @@ function playNarration() {
 }
 function pauseNarration() {
   state.playing = false;
+  if (state.meta) NEURAL.miniPaused = true;
+  setTimeout(updateMiniPlayer, 0);
   if (NEURAL.slowRetryTimer) { clearTimeout(NEURAL.slowRetryTimer); NEURAL.slowRetryTimer = null; }
   NEURAL.slowRetries = 0;
   state.followNarration = true;
@@ -4373,6 +4380,8 @@ function pauseNarration() {
 }
 function stopNarration(resetBtn) {
   state.playing = false;
+  NEURAL.miniPaused = false;
+  setTimeout(updateMiniPlayer, 0);
   state.followNarration = true;
   clearTimeout(pauseTimer);
   stopNeural();
@@ -4471,6 +4480,7 @@ function updateHeader() {
   if (a) a.textContent = state.meta.author || '';
 }
 function updateAudioBar() {
+  updateMiniPlayer();
   updateHeader();
   const info = $('#abInfo');
   if (!info || !state.meta) return;
@@ -4731,8 +4741,30 @@ function showScreen(name) {
   $('#home').classList.toggle('hidden', name !== 'home');
   $('#reader').classList.toggle('hidden', name !== 'reader');
   if (name === 'home') { renderLibrary(); renderContinueCard(); }
+  updateMiniPlayer();
+}
+/* v3.10.7 (user, 2026-12-24): back from a book goes to book
+   selection — never closes the app — and listening continues in a
+   small music-player capsule over the library. */
+function goLibraryKeepPlaying() {
+  if (state.meta) addBookmark(true);
+  savePosition();
+  showScreen('home');
+}
+function updateMiniPlayer() {
+  const mp = $('#miniPlayer'); if (!mp) return;
+  const homeVisible = !$('#home').classList.contains('hidden');
+  const active = !!(state.meta && (state.playing || state.speaking || NEURAL.miniPaused));
+  mp.classList.toggle('hidden', !(homeVisible && active));
+  if (homeVisible && active) {
+    const t = $('#miniTitle'); if (t) t.textContent = state.meta.title || 'Book';
+    const c = $('#miniChapter');
+    if (c) c.textContent = 'Chapter ' + (state.currentChapter + 1) + ' of ' + state.chapters.length + (state.playing ? ' · playing' : ' · paused');
+    const b = $('#miniPlay'); if (b) b.textContent = state.playing ? '⏸' : '▶';
+  }
 }
 function openReader() {
+  try { if (!(history.state && history.state.reader)) history.pushState({ reader: true }, ''); } catch (e) {}
   showScreen('reader');
   document.body.classList.remove('focus-mode');
   // v3.2: paginate once the reader is actually visible — the open flow
@@ -5396,7 +5428,19 @@ function wire() {
   // v3.6.4 (F79): Back is the normal exit path — write the auto-bookmark
   // here, after stopNarration's final savePosition, or the Continue
   // card's strict position check never matches and the quote hides.
-  $('#btnBack').onclick = () => { stopNarration(false); if (state.meta) addBookmark(true); showScreen('home'); };
+  $('#btnBack').onclick = () => { if (history.state && history.state.reader) history.back(); else goLibraryKeepPlaying(); };
+  window.addEventListener('popstate', () => {
+    const drawer = $('#drawer'), sheet = document.querySelector('.sheet:not(.hidden)');
+    if (drawer && drawer.classList.contains('open')) { closeDrawer('back'); try { history.pushState({ reader: true }, ''); } catch (e) {} return; }
+    if (sheet) { sheet.classList.add('hidden'); try { history.pushState({ reader: true }, ''); } catch (e) {} return; }
+    if (!$('#reader').classList.contains('hidden')) goLibraryKeepPlaying();
+  });
+  const mp = $('#miniPlayer');
+  if (mp) {
+    $('#miniPlay').onclick = (ev) => { ev.stopPropagation(); if (state.playing) { NEURAL.miniPaused = true; pauseNarration(); } else { NEURAL.miniPaused = false; playNarration(); } updateMiniPlayer(); };
+    $('#miniClose').onclick = (ev) => { ev.stopPropagation(); NEURAL.miniPaused = false; stopNarration(false); updateMiniPlayer(); };
+    mp.onclick = () => { openReader(); };
+  }
   $('#btnPlay').onclick = playNarration;
   $('#btnPlayBelow').onclick = playNarration;
   $('#btnPrev').onclick = prevSentence;

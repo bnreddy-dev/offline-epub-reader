@@ -399,7 +399,7 @@
         <span class="set-value">Device voice only</span>
       </div>
       <div class="set-note" id="kokoroNote">Your phone's own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically.</div>
-      <div class="set-note" id="appVersion">Version 3.10.6</div>
+      <div class="set-note" id="appVersion">Version 3.10.7</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -443,6 +443,14 @@
   <div id="brightOverlay" class="bright-overlay"></div>
   <div id="nightOverlay" class="night-overlay"></div>
 
+  <div id="miniPlayer" class="mini-player hidden" role="button" aria-label="Now playing — tap to open the book">
+    <div class="mini-meta">
+      <div id="miniTitle" class="mini-title">Book</div>
+      <div id="miniChapter" class="mini-chapter">Chapter 1</div>
+    </div>
+    <button id="miniPlay" class="mini-btn" type="button" aria-label="Play or pause">▶</button>
+    <button id="miniClose" class="mini-btn mini-close" type="button" aria-label="Stop listening">✕</button>
+  </div>
   <div id="toast" class="toast hidden"></div>
   <!-- v3.1: reader 3-dot menu (Play Books): Bookmark, Theme, Focus, Note, Read aloud, Settings, Help, Feedback -->
   <!-- v3.6.2 (F61): on phones the Theme / Focus / Bookmark / Note / Settings header buttons are hidden,
