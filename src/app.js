@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.10';
+const APP_VERSION = '3.10.11';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5953,7 +5953,24 @@ async function checkForUpdate() {
     try { window.__lastCheck = { version: data && data.version, source, at: Date.now() }; } catch (e) {}
     const ud = $('#updateDiag');
     if (ud && data && data.version) ud.textContent = 'Latest version: ' + data.version + (data.version === APP_VERSION ? ' (you are up to date)' : ' — update available');
-    if (data && data.version && data.version !== APP_VERSION) { showUpdateBanner(); showUpdatePopup(data.version); }
+    if (data && data.version && data.version !== APP_VERSION) {
+      /* v3.10.11 (user, 2026-12-24: "Enni tyms push chesina,
+         refresh chesaka latest version ki ravali. Okko push ki okko
+         popup kadhu"): no popup per push. The app updates itself
+         to the LATEST version on refresh/open — once per target
+         version, and never mid-reading or mid-listening (then the
+         thin banner waits and the next refresh applies it). */
+      let attempted = null;
+      try { attempted = sessionStorage.getItem('epubreader.autoUpdatedTo'); } catch (e) {}
+      const safeToReload = !state.playing && !$('#home').classList.contains('hidden');
+      if (attempted !== data.version && safeToReload) {
+        try { sessionStorage.setItem('epubreader.autoUpdatedTo', data.version); } catch (e) {}
+        toast('Updating to the latest version…');
+        setTimeout(doUpdateReload, 600);
+        return;
+      }
+      showUpdateBanner();
+    }
   } catch (e) {}
 }
 function showUpdateBanner() {
