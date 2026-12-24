@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.12.8';
+const APP_VERSION = '3.12.9';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5673,6 +5673,7 @@ function wire() {
     if (ev.persisted) checkForUpdate();
   });
   let lastBackAt = 0;
+  let exitShownAt = 0;
   function handleAppBack() {
     if (exiting) { history.back(); return; }
     /* v3.12.5 (user, 2026-12-25: double back → update popup again or
@@ -5684,6 +5685,11 @@ function wire() {
        this document, never on an old document. */
     try { history.pushState({ app: true }, ''); history.pushState({ app: true }, ''); } catch (e) {}
     const now = Date.now();
+    /* v3.12.9 (user, 2026-12-25): no Close it button. Exit popup
+       open + back/swipe again = exit. The 600ms guard stops the
+       same back (navigate+popstate) from exiting instantly. */
+    const popOpen = !$('#exitPopup').classList.contains('hidden');
+    if (popOpen && now - exitShownAt > 600) { doExit(); return; }
     if (now - lastBackAt < 400) return;
     lastBackAt = now;
     const drawer = $('#drawer'), sheet = document.querySelector('.sheet:not(.hidden)');
@@ -5701,6 +5707,7 @@ function wire() {
         ? '“' + last.title + '” is bookmarked at ' + Math.round(last.progress || 0) + '%. The story will wait right here.'
         : 'Your books will wait right here.';
       pop.classList.remove('hidden');
+      exitShownAt = Date.now();
     }
   }
   /* Both paths registered: Navigation API where it truly fires,
@@ -5720,9 +5727,9 @@ function wire() {
   if (carBm) carBm.onclick = () => addBookmark(false);
   const carExit = $('#carExit');
   if (carExit && car) carExit.onclick = () => car.classList.add('hidden');
-  const btnExitNo = $('#btnExitNo'), btnExitYes = $('#btnExitYes');
+  const btnExitNo = $('#btnExitNo');
   if (btnExitNo) btnExitNo.onclick = () => $('#exitPopup').classList.add('hidden');
-  if (btnExitYes) btnExitYes.onclick = () => {
+  function doExit() {
     /* v3.10.23 (user, 2026-12-24): "Close it" must actually close
        the app; "Keep reading" stays, and the question returns on
        EVERY home back press. */
