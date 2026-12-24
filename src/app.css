@@ -544,3 +544,8 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
 /* v3.10.8: remove-book control on library cards */
 .book-del { flex: none; align-self: flex-start; padding: 6px 10px; border-radius: 999px; color: var(--muted); font-size: 14px; cursor: pointer; }
 .book-del.armed { background: #b3261e; color: #fff; font-weight: 600; }
+
+/* v3.10.15: in-app voice picker */
+.voice-pick-list { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 12px; }
+.voice-pick { text-align: left; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px; cursor: pointer; }
+.voice-pick.active { border-color: var(--accent); font-weight: 600; }

@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.14';
+const APP_VERSION = '3.10.15';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1727,6 +1727,11 @@ function deviceVoiceFor(lang, indianOnly) {
   const code = langCode(lang);
   const matches = DEVICE_VOICES.filter(v => v.lang && v.lang.toLowerCase().indexOf(code) === 0);
   if (!matches.length) return null;
+  // v3.10.15: the voice picked inside the app (Voices panel) wins —
+  // Android Chrome does not reliably report the Accessibility
+  // choice to web pages, so the app now lets him choose directly.
+  const picked = settings.voicePick && settings.voicePick[code];
+  if (picked) { const pv = matches.find(v => v.name === picked); if (pv) return pv; }
   // The voice the user picked in phone Settings wins for its language.
   const userPick = matches.find(v => v.default);
   if (userPick) return userPick;
@@ -5411,15 +5416,40 @@ function voiceEngineLabel(lang) {
 function updateVoicePanel() {
   const p = $('#voicePanel');
   if (!p) return;
+  refreshDeviceVoices();
   const status = NEURAL.status ? '<p class="voice-status">' + esc(NEURAL.status) + '</p>' : '';
-  const cur = state.meta ? langDisplayName(langCode(state.meta.language)) : null;
-  p.innerHTML = '<h3>Voices on this phone</h3>' +
-    (cur ? '<p><b>This book (' + esc(cur) + '):</b> ' + esc(voiceEngineLabel(state.meta.language)) + '</p>' : '') +
-    '<p><b>English:</b> ' + esc(voiceEngineLabel('en')) + '</p>' +
-    '<p><b>Hindi:</b> ' + esc(voiceEngineLabel('hi')) + '</p>' +
-    '<p><b>Telugu:</b> ' + esc(voiceEngineLabel('te')) + '</p>' +
-    '<p>Your phone\u2019s own voice reads — fully offline, no servers, no downloads. To add a language voice: Phone Settings → Accessibility → Text-to-speech.</p>' +
-    status;
+  let html = '<h3>Voices on this phone</h3>' +
+    '<p>Tap a voice to use it for that language — it speaks a sample so you can hear it. Your choice is saved.</p>';
+  [['en', 'English'], ['hi', 'Hindi'], ['te', 'Telugu']].forEach(([code, label]) => {
+    const voices = DEVICE_VOICES.filter(v => v.lang && v.lang.toLowerCase().indexOf(code) === 0);
+    const current = deviceVoiceFor(code);
+    html += '<p><b>' + label + ':</b> ' + esc(current ? current.name : 'No voice on this phone yet') + '</p>';
+    if (voices.length > 1) {
+      html += '<div class="voice-pick-list">' + voices.map(v =>
+        '<button type="button" class="voice-pick' + (current && v.name === current.name ? ' active' : '') +
+        '" data-vlang="' + code + '" data-vname="' + esc(v.name) + '">' +
+        (current && v.name === current.name ? '✓ ' : '') + esc(v.name) + ' · ' + esc(v.lang) + (v.localService ? ' · offline' : '') +
+        '</button>').join('') + '</div>';
+    }
+  });
+  html += '<p>Your phone\u2019s own voice reads — fully offline, no servers, no downloads. To add a language voice: Phone Settings → Accessibility → Text-to-speech.</p>' + status;
+  p.innerHTML = html;
+  p.querySelectorAll('.voice-pick').forEach(btn => {
+    btn.onclick = () => {
+      const code = btn.dataset.vlang, name = btn.dataset.vname;
+      settings.voicePick = settings.voicePick || {};
+      settings.voicePick[code] = name;
+      saveSettings();
+      updateVoicePanel(); renderLangList();
+      try {
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(code === 'te' ? 'Namaste, nenu mee pustakam chaduvuthanu.' : code === 'hi' ? 'Namaste, main aapki kitaab padhungi.' : 'Hello, I will read your book.');
+        const v = DEVICE_VOICES.find(x => x.name === name);
+        if (v) { u.voice = v; u.lang = v.lang; }
+        speechSynthesis.speak(u);
+      } catch (e) {}
+    };
+  });
 }
 
 /* ---------------- mood menu ---------------- */
