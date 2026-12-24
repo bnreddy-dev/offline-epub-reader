@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.12.7';
+const APP_VERSION = '3.12.8';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5650,12 +5650,26 @@ function wire() {
     });
   }
   /* bfcache restore of an old document: never show its stale UI. */
+  /* v3.12.8 (user video, 2026-12-25: Close it landed on the old
+     update-popup document, then old settings, then home): the exit
+     walk must pass THROUGH old documents silently, never stop on
+     them. A sessionStorage flag carries the exit across documents;
+     every restored document that sees it keeps walking out. */
+  function exitFlagFresh() {
+    try {
+      const t = +sessionStorage.getItem('epubreader.exiting') || 0;
+      return t && Date.now() - t < 15000;
+    } catch (e) { return false; }
+  }
   window.addEventListener('pageshow', ev => {
-    /* v3.12.7 (user, 2026-12-25: Close it → update popup; Later +
-       back → no exit question): a bfcache-restored document must
-       never keep exiting=true — that killed the exit question. */
-    exiting = false;
     lastBackAt = 0;
+    if (exitFlagFresh()) {
+      exiting = true;
+      history.back();
+      return;
+    }
+    exiting = false;
+    try { sessionStorage.removeItem('epubreader.exiting'); } catch (e) {}
     if (ev.persisted) checkForUpdate();
   });
   let lastBackAt = 0;
@@ -5713,9 +5727,10 @@ function wire() {
        the app; "Keep reading" stays, and the question returns on
        EVERY home back press. */
     exiting = true;
+    try { sessionStorage.setItem('epubreader.exiting', String(Date.now())); } catch (e) {}
     /* If the walk-out did not leave the app, exiting must not stick:
        reset so the next back asks the exit question again. */
-    setTimeout(() => { exiting = false; }, 2500);
+    setTimeout(() => { exiting = false; try { sessionStorage.removeItem('epubreader.exiting'); } catch (e) {} }, 16000);
     stopNarration(false);
     if (state.meta) addBookmark(true);
     savePosition();
