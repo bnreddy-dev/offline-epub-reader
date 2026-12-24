@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.12.1';
+const APP_VERSION = '3.12.2';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5678,8 +5678,13 @@ function wire() {
     stopNarration(false);
     if (state.meta) addBookmark(true);
     savePosition();
+    /* v3.12.2 (user, 2026-12-25: "exit kodithe app close avatledhu,
+       paiga about blank ani vasthundhi"): no about:blank. Walk the
+       history stack out — the popstate handler keeps calling
+       history.back() while exiting, and back past the first entry
+       closes the installed app, exactly like a native back-exit. */
     try { window.close(); } catch (e) {}
-    setTimeout(() => { try { location.replace('about:blank'); } catch (e) {} }, 250);
+    history.back();
   };
   const mp = $('#miniPlayer');
   if (mp) {
