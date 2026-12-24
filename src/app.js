@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.11';
+const APP_VERSION = '3.10.12';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5954,22 +5954,20 @@ async function checkForUpdate() {
     const ud = $('#updateDiag');
     if (ud && data && data.version) ud.textContent = 'Latest version: ' + data.version + (data.version === APP_VERSION ? ' (you are up to date)' : ' — update available');
     if (data && data.version && data.version !== APP_VERSION) {
-      /* v3.10.11 (user, 2026-12-24: "Enni tyms push chesina,
-         refresh chesaka latest version ki ravali. Okko push ki okko
-         popup kadhu"): no popup per push. The app updates itself
-         to the LATEST version on refresh/open — once per target
-         version, and never mid-reading or mid-listening (then the
-         thin banner waits and the next refresh applies it). */
-      let attempted = null;
-      try { attempted = sessionStorage.getItem('epubreader.autoUpdatedTo'); } catch (e) {}
-      const safeToReload = !state.playing && !$('#home').classList.contains('hidden');
-      if (attempted !== data.version && safeToReload) {
-        try { sessionStorage.setItem('epubreader.autoUpdatedTo', data.version); } catch (e) {}
-        toast('Updating to the latest version…');
-        setTimeout(doUpdateReload, 600);
-        return;
-      }
+      /* v3.10.12 (user, 2026-12-24: "oka popup ravachu. Enni push
+         ayina old popup ayina reload kottinaka latest refresh avvali
+         and popups ravadhu"): ONE popup, however many pushes.
+         Reload lands the LATEST version (hard-refresh path), and
+         after that no popups. If a reload still lands an older
+         build (stale edge), the popup does not return this session
+         — only the thin banner stays. */
       showUpdateBanner();
+      let shown = null;
+      try { shown = sessionStorage.getItem('epubreader.updatePopupShown'); } catch (e) {}
+      if (shown !== '1') {
+        try { sessionStorage.setItem('epubreader.updatePopupShown', '1'); } catch (e) {}
+        showUpdatePopup(data.version);
+      }
     }
   } catch (e) {}
 }
