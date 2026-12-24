@@ -990,7 +990,7 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
         <span class="set-value">Device voice only</span>
       </div>
       <div class="set-note" id="kokoroNote">Your phone's own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically.</div>
-      <div class="set-note" id="appVersion">Version 3.10.23</div>
+      <div class="set-note" id="appVersion">Version 3.10.24</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1158,7 +1158,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.23';
+const APP_VERSION = '3.10.24';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -4535,7 +4535,10 @@ function applyPageLayout() {
   const wrapW = wrap.clientWidth, wrapH = wrap.clientHeight;
   if (wrapW < 100 || wrapH < 100) return; // hidden (home screen) — CSS defaults stand until the reader shows
   const gap = 24; // spine gap between the two pages
-  const availH = wrapH - 24;
+  /* v3.10.24 (user, 2026-12-24): immersive text sits LOW, over the
+     blurred/faded part of the cover — top ~30% stays clear cover. */
+  const immersive = document.querySelector('#reader.immersive') && perView() === 1;
+  const availH = immersive ? Math.round(wrapH * 0.68) : wrapH - 24;
   const availW = two ? (wrapW - 24 - gap) / 2 : wrapW - 24;
   // v3.8.4 (user screenshot, 2026-12-20): a strict 1:1.5 page floats
   // small on tall phones — most of the screen was empty desk. The page
@@ -4549,7 +4552,7 @@ function applyPageLayout() {
   let h = Math.min(availH, w * 1.6);
   if (h / w < 1.35) w = h / 1.35;
   w = Math.max(120, w); h = Math.max(180, h);
-  const top = Math.max(0, (wrapH - h) / 2);
+  const top = immersive ? Math.round(wrapH * 0.30) : Math.max(0, (wrapH - h) / 2);
   const left0 = two ? (wrapW - (2 * w + gap)) / 2 : (wrapW - w) / 2;
   const cur = $('#pageCurrent'), nxt = $('#pageNext');
   if (cur) {
@@ -4636,7 +4639,7 @@ function paginate() {
   // skip it when page size, type settings and chapter are unchanged.
   try {
     const fw0 = $('#flipWrap');
-    const key = [fw0 ? fw0.clientWidth : 0, fw0 ? fw0.clientHeight : 0, settings.fontSize, settings.lineSpacing, settings.font, settings.align, state.currentChapter, perView(), state.pageNodes ? state.pageNodes.length : 0].join('|');
+    const key = [fw0 ? fw0.clientWidth : 0, fw0 ? fw0.clientHeight : 0, settings.fontSize, settings.lineSpacing, settings.font, settings.align, state.currentChapter, perView(), state.pageNodes ? state.pageNodes.length : 0, document.querySelector('#reader.immersive') ? 'imm' : ''].join('|');
     if (key === LAST_PAGINATE_KEY && state.pages && state.pages.length) return;
     LAST_PAGINATE_KEY = key;
   } catch (e) {}
