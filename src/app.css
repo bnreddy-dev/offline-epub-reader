@@ -565,3 +565,10 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
 #reader.immersive .mood-bar { background: transparent; border-bottom-color: transparent; color: #fff; }
 #reader.immersive .mood-bar * { color: #fff; }
 #reader.immersive .reader-header .icon-btn { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.25); }
+
+/* v3.10.17: creative exit confirm */
+.exit-card { max-width: 360px; border-radius: 22px; text-align: center; margin: 0 16px; padding-top: 22px; }
+.exit-cover { width: 84px; height: 126px; object-fit: cover; border-radius: 10px; box-shadow: 0 10px 26px rgba(0,0,0,.35); margin: 0 auto 10px; display: block; transform: rotate(-3deg); }
+.exit-cover.hidden { display: none; }
+.exit-bookmark { font-size: 34px; margin-bottom: 6px; }
+.exit-card h3 { font-size: 20px; margin-bottom: 6px; }

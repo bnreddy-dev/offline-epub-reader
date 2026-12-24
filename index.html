@@ -599,6 +599,13 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
 #reader.immersive .mood-bar * { color: #fff; }
 #reader.immersive .reader-header .icon-btn { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.25); }
 
+/* v3.10.17: creative exit confirm */
+.exit-card { max-width: 360px; border-radius: 22px; text-align: center; margin: 0 16px; padding-top: 22px; }
+.exit-cover { width: 84px; height: 126px; object-fit: cover; border-radius: 10px; box-shadow: 0 10px 26px rgba(0,0,0,.35); margin: 0 auto 10px; display: block; transform: rotate(-3deg); }
+.exit-cover.hidden { display: none; }
+.exit-bookmark { font-size: 34px; margin-bottom: 6px; }
+.exit-card h3 { font-size: 20px; margin-bottom: 6px; }
+
 </style>
 </head>
 <body>
@@ -967,7 +974,7 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
         <span class="set-value">Device voice only</span>
       </div>
       <div class="set-note" id="kokoroNote">Your phone's own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically.</div>
-      <div class="set-note" id="appVersion">Version 3.10.16</div>
+      <div class="set-note" id="appVersion">Version 3.10.17</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1011,6 +1018,18 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
   <div id="brightOverlay" class="bright-overlay"></div>
   <div id="nightOverlay" class="night-overlay"></div>
 
+  <div id="exitPopup" class="sheet hidden" role="alertdialog" aria-labelledby="exitTitle">
+    <div class="sheet-card exit-card">
+      <img id="exitCover" class="exit-cover hidden" alt="">
+      <div class="exit-bookmark" aria-hidden="true">🔖</div>
+      <h3 id="exitTitle">Close the book for now?</h3>
+      <p class="update-text" id="exitText">Your place is bookmarked. The story will wait right here.</p>
+      <div class="sheet-actions update-actions">
+        <button id="btnExitNo" class="mini-btn" type="button">Keep reading</button>
+        <button id="btnExitYes" class="primary-btn" type="button">Close it</button>
+      </div>
+    </div>
+  </div>
   <div id="miniPlayer" class="mini-player hidden" role="button" aria-label="Now playing — tap to open the book">
     <div class="mini-meta">
       <div id="miniTitle" class="mini-title">Book</div>
@@ -1123,7 +1142,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.16';
+const APP_VERSION = '3.10.17';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -6590,12 +6609,40 @@ function wire() {
   // here, after stopNarration's final savePosition, or the Continue
   // card's strict position check never matches and the quote hides.
   $('#btnBack').onclick = () => { if (history.state && history.state.reader) history.back(); else goLibraryKeepPlaying(); };
+  /* v3.10.17 (user, 2026-12-24): back on the home screen asks —
+     creatively — before exiting. A history trap keeps the app
+     alive until he chooses "Close it". */
+  try { history.pushState({ home: true }, ''); } catch (e) {}
+  let exiting = false;
   window.addEventListener('popstate', () => {
+    if (exiting) { history.back(); return; }
     const drawer = $('#drawer'), sheet = document.querySelector('.sheet:not(.hidden)');
     if (drawer && drawer.classList.contains('open')) { closeDrawer('back'); try { history.pushState({ reader: true }, ''); } catch (e) {} return; }
-    if (sheet) { sheet.classList.add('hidden'); try { history.pushState({ reader: true }, ''); } catch (e) {} return; }
-    if (!$('#reader').classList.contains('hidden')) goLibraryKeepPlaying();
+    if (sheet && sheet.id !== 'exitPopup') { sheet.classList.add('hidden'); try { history.pushState({ reader: true }, ''); } catch (e) {} return; }
+    if (!$('#reader').classList.contains('hidden')) { goLibraryKeepPlaying(); return; }
+    // Home screen back: ask before exit.
+    try { history.pushState({ home: true }, ''); } catch (e) {}
+    const pop = $('#exitPopup');
+    if (pop && pop.classList.contains('hidden')) {
+      const last = library[0];
+      const img = $('#exitCover'), txt = $('#exitText');
+      if (last && last.coverUrl) { img.src = last.coverUrl; img.classList.remove('hidden'); }
+      else if (img) img.classList.add('hidden');
+      if (txt) txt.textContent = last
+        ? '“' + last.title + '” is bookmarked at ' + Math.round(last.progress || 0) + '%. The story will wait right here.'
+        : 'Your books will wait right here.';
+      pop.classList.remove('hidden');
+    }
   });
+  const btnExitNo = $('#btnExitNo'), btnExitYes = $('#btnExitYes');
+  if (btnExitNo) btnExitNo.onclick = () => $('#exitPopup').classList.add('hidden');
+  if (btnExitYes) btnExitYes.onclick = () => {
+    exiting = true;
+    stopNarration(false);
+    if (state.meta) addBookmark(true);
+    savePosition();
+    history.back();
+  };
   const mp = $('#miniPlayer');
   if (mp) {
     $('#miniPlay').onclick = (ev) => { ev.stopPropagation(); if (state.playing) { NEURAL.miniPaused = true; pauseNarration(); } else { NEURAL.miniPaused = false; playNarration(); } updateMiniPlayer(); };

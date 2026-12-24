@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.16';
+const APP_VERSION = '3.10.17';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5499,12 +5499,40 @@ function wire() {
   // here, after stopNarration's final savePosition, or the Continue
   // card's strict position check never matches and the quote hides.
   $('#btnBack').onclick = () => { if (history.state && history.state.reader) history.back(); else goLibraryKeepPlaying(); };
+  /* v3.10.17 (user, 2026-12-24): back on the home screen asks —
+     creatively — before exiting. A history trap keeps the app
+     alive until he chooses "Close it". */
+  try { history.pushState({ home: true }, ''); } catch (e) {}
+  let exiting = false;
   window.addEventListener('popstate', () => {
+    if (exiting) { history.back(); return; }
     const drawer = $('#drawer'), sheet = document.querySelector('.sheet:not(.hidden)');
     if (drawer && drawer.classList.contains('open')) { closeDrawer('back'); try { history.pushState({ reader: true }, ''); } catch (e) {} return; }
-    if (sheet) { sheet.classList.add('hidden'); try { history.pushState({ reader: true }, ''); } catch (e) {} return; }
-    if (!$('#reader').classList.contains('hidden')) goLibraryKeepPlaying();
+    if (sheet && sheet.id !== 'exitPopup') { sheet.classList.add('hidden'); try { history.pushState({ reader: true }, ''); } catch (e) {} return; }
+    if (!$('#reader').classList.contains('hidden')) { goLibraryKeepPlaying(); return; }
+    // Home screen back: ask before exit.
+    try { history.pushState({ home: true }, ''); } catch (e) {}
+    const pop = $('#exitPopup');
+    if (pop && pop.classList.contains('hidden')) {
+      const last = library[0];
+      const img = $('#exitCover'), txt = $('#exitText');
+      if (last && last.coverUrl) { img.src = last.coverUrl; img.classList.remove('hidden'); }
+      else if (img) img.classList.add('hidden');
+      if (txt) txt.textContent = last
+        ? '“' + last.title + '” is bookmarked at ' + Math.round(last.progress || 0) + '%. The story will wait right here.'
+        : 'Your books will wait right here.';
+      pop.classList.remove('hidden');
+    }
   });
+  const btnExitNo = $('#btnExitNo'), btnExitYes = $('#btnExitYes');
+  if (btnExitNo) btnExitNo.onclick = () => $('#exitPopup').classList.add('hidden');
+  if (btnExitYes) btnExitYes.onclick = () => {
+    exiting = true;
+    stopNarration(false);
+    if (state.meta) addBookmark(true);
+    savePosition();
+    history.back();
+  };
   const mp = $('#miniPlayer');
   if (mp) {
     $('#miniPlay').onclick = (ev) => { ev.stopPropagation(); if (state.playing) { NEURAL.miniPaused = true; pauseNarration(); } else { NEURAL.miniPaused = false; playNarration(); } updateMiniPlayer(); };

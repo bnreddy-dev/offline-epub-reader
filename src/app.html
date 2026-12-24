@@ -400,7 +400,7 @@
         <span class="set-value">Device voice only</span>
       </div>
       <div class="set-note" id="kokoroNote">Your phone's own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically.</div>
-      <div class="set-note" id="appVersion">Version 3.10.16</div>
+      <div class="set-note" id="appVersion">Version 3.10.17</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -444,6 +444,18 @@
   <div id="brightOverlay" class="bright-overlay"></div>
   <div id="nightOverlay" class="night-overlay"></div>
 
+  <div id="exitPopup" class="sheet hidden" role="alertdialog" aria-labelledby="exitTitle">
+    <div class="sheet-card exit-card">
+      <img id="exitCover" class="exit-cover hidden" alt="">
+      <div class="exit-bookmark" aria-hidden="true">🔖</div>
+      <h3 id="exitTitle">Close the book for now?</h3>
+      <p class="update-text" id="exitText">Your place is bookmarked. The story will wait right here.</p>
+      <div class="sheet-actions update-actions">
+        <button id="btnExitNo" class="mini-btn" type="button">Keep reading</button>
+        <button id="btnExitYes" class="primary-btn" type="button">Close it</button>
+      </div>
+    </div>
+  </div>
   <div id="miniPlayer" class="mini-player hidden" role="button" aria-label="Now playing — tap to open the book">
     <div class="mini-meta">
       <div id="miniTitle" class="mini-title">Book</div>
