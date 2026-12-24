@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.21';
+const APP_VERSION = '3.10.22';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -4782,7 +4782,31 @@ function openReader() {
   // v3.10.16: immersive cover backdrop (top clear, fading down).
   try {
     const bd = $('#readerBackdrop'), rd = $('#reader');
-    const cover = state.meta && state.meta.coverUrl;
+    let cover = state.meta && state.meta.coverUrl;
+    /* v3.10.22 (user, 2026-12-24): the book's own cover fills the
+       screen; only when a book has NO cover does a title-text
+       backdrop stand in. */
+    if (!cover && state.meta && state.meta.title) {
+      try {
+        const c = document.createElement('canvas'); c.width = 720; c.height = 1080;
+        const x = c.getContext('2d');
+        const desk = getComputedStyle(document.body).getPropertyValue('--desk').trim() || '#0F2167';
+        const g = x.createLinearGradient(0, 0, 0, 1080);
+        g.addColorStop(0, desk); g.addColorStop(1, '#000000');
+        x.fillStyle = g; x.fillRect(0, 0, 720, 1080);
+        x.fillStyle = '#ffffff'; x.textAlign = 'center';
+        x.font = 'bold 64px Georgia, serif';
+        const words = String(state.meta.title).split(/\s+/);
+        let line = '', ly = 300;
+        for (const w of words) {
+          if ((line + ' ' + w).trim().length > 16 && line) { x.fillText(line.trim(), 360, ly); ly += 82; line = w; }
+          else line = (line + ' ' + w).trim();
+        }
+        if (line) x.fillText(line, 360, ly);
+        if (state.meta.author) { x.font = '36px Georgia, serif'; x.globalAlpha = .85; x.fillText(state.meta.author, 360, ly + 90); }
+        cover = c.toDataURL('image/png');
+      } catch (e) {}
+    }
     if (bd && cover) { bd.style.backgroundImage = 'url("' + cover + '")'; bd.classList.add('on'); rd.classList.add('immersive'); }
     else if (bd) { bd.classList.remove('on'); rd.classList.remove('immersive'); }
   } catch (e) {}
