@@ -572,3 +572,8 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
 .exit-cover.hidden { display: none; }
 .exit-bookmark { font-size: 34px; margin-bottom: 6px; }
 .exit-card h3 { font-size: 20px; margin-bottom: 6px; }
+
+/* v3.10.19 (user screenshot, 2026-12-24): capsule sat over the exit
+   dialog buttons. Sheets now sit above the mini player. */
+.sheet { z-index: 90; }
+#exitPopup { align-items: center; z-index: 96; }

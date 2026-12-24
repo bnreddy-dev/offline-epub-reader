@@ -606,6 +606,11 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
 .exit-bookmark { font-size: 34px; margin-bottom: 6px; }
 .exit-card h3 { font-size: 20px; margin-bottom: 6px; }
 
+/* v3.10.19 (user screenshot, 2026-12-24): capsule sat over the exit
+   dialog buttons. Sheets now sit above the mini player. */
+.sheet { z-index: 90; }
+#exitPopup { align-items: center; z-index: 96; }
+
 </style>
 </head>
 <body>
@@ -974,7 +979,7 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
         <span class="set-value">Device voice only</span>
       </div>
       <div class="set-note" id="kokoroNote">Your phone's own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically.</div>
-      <div class="set-note" id="appVersion">Version 3.10.18</div>
+      <div class="set-note" id="appVersion">Version 3.10.19</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1142,7 +1147,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.18';
+const APP_VERSION = '3.10.19';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
