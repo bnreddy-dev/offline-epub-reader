@@ -571,8 +571,8 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
 .mini-meta { flex: 1; min-width: 0; }
 .mini-title { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-chapter { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mini-btn { width: 44px; height: 44px; border-radius: 50%; border: none; background: var(--accent); color: var(--accent-text); font-size: 18px; cursor: pointer; flex: none; }
-.mini-close { width: 36px; height: 36px; background: transparent; color: var(--muted); font-size: 15px; }
+.mini-play-btn { width: 44px; height: 44px; border-radius: 50%; border: none; background: var(--accent); color: var(--accent-text); font-size: 18px; cursor: pointer; flex: none; }
+.mini-play-btn.mini-close { width: 36px; height: 36px; background: transparent; color: var(--muted); font-size: 15px; }
 
 /* v3.10.8: remove-book control on library cards */
 .book-del { flex: none; align-self: flex-start; padding: 6px 10px; border-radius: 999px; color: var(--muted); font-size: 14px; cursor: pointer; }
@@ -945,7 +945,7 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
         <span class="set-value">Device voice only</span>
       </div>
       <div class="set-note" id="kokoroNote">Your phone's own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically.</div>
-      <div class="set-note" id="appVersion">Version 3.10.8</div>
+      <div class="set-note" id="appVersion">Version 3.10.9</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -994,8 +994,8 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
       <div id="miniTitle" class="mini-title">Book</div>
       <div id="miniChapter" class="mini-chapter">Chapter 1</div>
     </div>
-    <button id="miniPlay" class="mini-btn" type="button" aria-label="Play or pause">▶</button>
-    <button id="miniClose" class="mini-btn mini-close" type="button" aria-label="Stop listening">✕</button>
+    <button id="miniPlay" class="mini-play-btn" type="button" aria-label="Play or pause">▶</button>
+    <button id="miniClose" class="mini-play-btn mini-close" type="button" aria-label="Stop listening">✕</button>
   </div>
   <div id="toast" class="toast hidden"></div>
   <!-- v3.1: reader 3-dot menu (Play Books): Bookmark, Theme, Focus, Note, Read aloud, Settings, Help, Feedback -->
@@ -1101,7 +1101,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.8';
+const APP_VERSION = '3.10.9';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
