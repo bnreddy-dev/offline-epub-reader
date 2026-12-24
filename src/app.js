@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.15';
+const APP_VERSION = '3.10.16';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -4779,6 +4779,13 @@ function updateMiniPlayer() {
 }
 function openReader() {
   try { if (!(history.state && history.state.reader)) history.pushState({ reader: true }, ''); } catch (e) {}
+  // v3.10.16: immersive cover backdrop (top clear, fading down).
+  try {
+    const bd = $('#readerBackdrop'), rd = $('#reader');
+    const cover = state.meta && state.meta.coverUrl;
+    if (bd && cover) { bd.style.backgroundImage = 'url("' + cover + '")'; bd.classList.add('on'); rd.classList.add('immersive'); }
+    else if (bd) { bd.classList.remove('on'); rd.classList.remove('immersive'); }
+  } catch (e) {}
   showScreen('reader');
   document.body.classList.remove('focus-mode');
   // v3.2: paginate once the reader is actually visible — the open flow

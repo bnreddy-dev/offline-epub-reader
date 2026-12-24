@@ -583,6 +583,22 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
 .voice-pick { text-align: left; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px; cursor: pointer; }
 .voice-pick.active { border-color: var(--accent); font-weight: 600; }
 
+/* v3.10.16 (user, 2026-12-24): immersive book screen — the cover
+   fills the top, fading down into the desk colour; the page and
+   text sit over the faded part. */
+#reader { position: relative; }
+#readerBackdrop { position: absolute; inset: 0; z-index: 0; background-size: cover; background-position: center top; opacity: 0; transition: opacity .6s ease; pointer-events: none; }
+#readerBackdrop.on { opacity: 1; }
+#readerBackdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,.22) 0%, rgba(0,0,0,0) 20%, color-mix(in srgb, var(--desk) 55%, transparent) 48%, var(--desk) 78%); }
+#reader > *:not(#readerBackdrop) { position: relative; z-index: 1; }
+#reader.immersive .flip-wrap { background: transparent; }
+#reader.immersive .reader-header { background: transparent; border-bottom-color: transparent; color: #fff; }
+#reader.immersive .hdr-title, #reader.immersive .hdr-author { color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.55); }
+#reader.immersive .reader-header .icon-btn { color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.55); }
+#reader.immersive .mood-bar { background: transparent; border-bottom-color: transparent; color: #fff; }
+#reader.immersive .mood-bar * { color: #fff; }
+#reader.immersive .reader-header .icon-btn { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.25); }
+
 </style>
 </head>
 <body>
@@ -677,6 +693,7 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
 
   <!-- ============ READER SCREEN ============ -->
   <section id="reader" class="screen hidden">
+    <div id="readerBackdrop" aria-hidden="true"></div>
     <header id="readerHeader" class="reader-header">
       <button id="btnBack" class="icon-btn" aria-label="Back">←</button>
       <div class="header-book">
@@ -950,7 +967,7 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
         <span class="set-value">Device voice only</span>
       </div>
       <div class="set-note" id="kokoroNote">Your phone's own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically.</div>
-      <div class="set-note" id="appVersion">Version 3.10.15</div>
+      <div class="set-note" id="appVersion">Version 3.10.16</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1106,7 +1123,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.15';
+const APP_VERSION = '3.10.16';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5853,6 +5870,13 @@ function updateMiniPlayer() {
 }
 function openReader() {
   try { if (!(history.state && history.state.reader)) history.pushState({ reader: true }, ''); } catch (e) {}
+  // v3.10.16: immersive cover backdrop (top clear, fading down).
+  try {
+    const bd = $('#readerBackdrop'), rd = $('#reader');
+    const cover = state.meta && state.meta.coverUrl;
+    if (bd && cover) { bd.style.backgroundImage = 'url("' + cover + '")'; bd.classList.add('on'); rd.classList.add('immersive'); }
+    else if (bd) { bd.classList.remove('on'); rd.classList.remove('immersive'); }
+  } catch (e) {}
   showScreen('reader');
   document.body.classList.remove('focus-mode');
   // v3.2: paginate once the reader is actually visible — the open flow

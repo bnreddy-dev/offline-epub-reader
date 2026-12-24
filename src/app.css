@@ -549,3 +549,19 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
 .voice-pick-list { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 12px; }
 .voice-pick { text-align: left; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px; cursor: pointer; }
 .voice-pick.active { border-color: var(--accent); font-weight: 600; }
+
+/* v3.10.16 (user, 2026-12-24): immersive book screen — the cover
+   fills the top, fading down into the desk colour; the page and
+   text sit over the faded part. */
+#reader { position: relative; }
+#readerBackdrop { position: absolute; inset: 0; z-index: 0; background-size: cover; background-position: center top; opacity: 0; transition: opacity .6s ease; pointer-events: none; }
+#readerBackdrop.on { opacity: 1; }
+#readerBackdrop::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(0,0,0,.22) 0%, rgba(0,0,0,0) 20%, color-mix(in srgb, var(--desk) 55%, transparent) 48%, var(--desk) 78%); }
+#reader > *:not(#readerBackdrop) { position: relative; z-index: 1; }
+#reader.immersive .flip-wrap { background: transparent; }
+#reader.immersive .reader-header { background: transparent; border-bottom-color: transparent; color: #fff; }
+#reader.immersive .hdr-title, #reader.immersive .hdr-author { color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.55); }
+#reader.immersive .reader-header .icon-btn { color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.55); }
+#reader.immersive .mood-bar { background: transparent; border-bottom-color: transparent; color: #fff; }
+#reader.immersive .mood-bar * { color: #fff; }
+#reader.immersive .reader-header .icon-btn { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.25); }
