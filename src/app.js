@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.9';
+const APP_VERSION = '3.10.10';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -6019,21 +6019,29 @@ async function clearAppCaches() {
     if (btn) { btn.disabled = false; btn.textContent = 'Clear cache'; btn.dataset.armed = ''; }
   }
 }
-function doUpdateReload() {
-  // v3.9.2: visible feedback + give the new service worker a moment
-  // to activate before navigating, so one tap usually lands the
-  // update (the popup reappears if the CDN edge is still stale).
+async function doUpdateReload() {
+  // v3.10.10 (user, 2026-12-24: "enni tyms click chesina avatam
+  // ledhu, malli malli adhe popup"): a plain reload was served the
+  // OLD shell from cache, so the popup returned forever. Reload now
+  // does the hard-refresh path: drop the shell caches, force the
+  // service worker update, then navigate cache-busted. Books,
+  // place and settings are untouched.
   ['#btnUpdateNow', '#btnUpdateReload'].forEach(sel => { const b = $(sel); if (b) { b.disabled = true; b.textContent = 'Reloading…'; } });
-  const go = () => {
-    const u = new URL(location.href);
-    u.searchParams.set('v', String(Date.now()));
-    location.href = u.toString();
-  };
   try {
-    navigator.serviceWorker.getRegistration()
-      .then(r => r ? Promise.race([r.update(), sleep(1500)]) : null)
-      .then(() => sleep(400)).then(go).catch(go);
-  } catch (e) { go(); }
+    if (window.caches) {
+      const names = await caches.keys();
+      await Promise.all(names.filter(n => n.indexOf('app-shell-') === 0).map(n => caches.delete(n)));
+    }
+  } catch (e) {}
+  try {
+    if (navigator.serviceWorker) {
+      const r = await navigator.serviceWorker.getRegistration().catch(() => null);
+      if (r) await Promise.race([r.update(), sleep(2000)]).catch(() => {});
+    }
+  } catch (e) {}
+  const u = new URL(location.href);
+  u.searchParams.set('v', String(Date.now()));
+  location.href = u.toString();
 }
 
 /* ---------------- init ---------------- */
