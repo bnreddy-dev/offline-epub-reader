@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.12.4';
+const APP_VERSION = '3.12.5';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5653,8 +5653,16 @@ function wire() {
   window.addEventListener('pageshow', ev => {
     if (ev.persisted) checkForUpdate();
   });
+  let lastBackAt = 0;
   function handleAppBack() {
     if (exiting) { history.back(); return; }
+    /* v3.12.5 (user, 2026-12-25: double back → update popup again or
+       direct close without exit question): rapid backs are ONE back.
+       The trap re-arms first, and repeats inside 400ms are swallowed
+       so a double-tap can never race past the exit question. */
+    const now = Date.now();
+    if (now - lastBackAt < 400) return;
+    lastBackAt = now;
     // v3.10.20 (user, 2026-12-24): app-like back, never website-like.
     // Re-arm the trap before anything else so repeated back presses
     // can never walk into old pages or old popups.
