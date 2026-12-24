@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.12.0';
+const APP_VERSION = '3.12.1';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -6139,7 +6139,7 @@ function registerServiceWorker() {
    (version + source), so a probe asserts on that, not only on banner
    visibility. */
 const GITHUB_VERSION_API = 'https://api.github.com/repos/bnreddy-dev/offline-epub-reader/contents/version.json';
-async function checkForUpdate() {
+async function checkForUpdate(manual) {
   try {
     let data = null, source = null;
     try {
@@ -6183,12 +6183,18 @@ async function checkForUpdate() {
       try {
         const pr = await fetch('version.json', { cache: 'no-store' });
         const pj = pr.ok ? await pr.json() : null;
-        if (!pj || pj.version === APP_VERSION) return; // edge still catching up — stay silent
+        if (!pj || pj.version === APP_VERSION) {
+          /* v3.12.1 (user, 2026-12-25: "check for updates kottina
+             there is no update"): manual check must tell the truth —
+             a newer version exists, server still catching up. */
+          if (manual) { const ud2 = $('#updateDiag'); if (ud2) ud2.textContent = 'Version ' + data.version + ' is coming — server updating, try in a minute. You are on ' + APP_VERSION + '.'; }
+          return;
+        }
         data = pj; source = 'version.json';
       } catch (e) { return; }
     }
     const ud = $('#updateDiag');
-    if (ud && data && data.version) ud.textContent = 'Latest version: ' + data.version + (data.version === APP_VERSION ? ' (you are up to date)' : ' — update available');
+    if (ud && data && data.version) ud.textContent = 'Latest version: ' + data.version + ' · You are on: ' + APP_VERSION + (data.version === APP_VERSION ? ' (up to date)' : ' — update available');
     if (data && data.version && data.version === APP_VERSION) {
       const b = $('#updateBanner'); if (b) b.classList.add('hidden');
       const pop = $('#updatePopup'); if (pop) pop.classList.add('hidden');
@@ -6204,7 +6210,7 @@ async function checkForUpdate() {
       showUpdateBanner();
       let shown = null;
       try { shown = localStorage.getItem('epubreader.updatePopupShownFor'); } catch (e) {}
-      if (shown !== data.version) {
+      if (manual || shown !== data.version) {
         try { localStorage.setItem('epubreader.updatePopupShownFor', data.version); } catch (e) {}
         showUpdatePopup(data.version);
       }
@@ -6336,7 +6342,7 @@ async function init() {
   const sev2 = $('#setEdgeVoice'); if (sev2) sev2.value = settings.edgeVoice === 'male' ? 'male' : 'female';
   const sen2 = $('#setEnVoice'); if (sen2) sen2.value = settings.enVoice || 'device';
   const ste2 = $('#setTehiVoice'); if (ste2) ste2.value = settings.tehiVoice === 'google' ? 'google' : 'device';
-  const bcu = $('#btnCheckUpdate'); if (bcu) bcu.onclick = () => { const ud = $('#updateDiag'); if (ud) ud.textContent = 'Checking…'; checkForUpdate().then(() => { const u2 = $('#updateDiag'); if (u2 && u2.textContent === 'Checking…') u2.textContent = 'Latest version: ' + APP_VERSION + ' (you are up to date)'; }); };
+  const bcu = $('#btnCheckUpdate'); if (bcu) bcu.onclick = () => { const ud = $('#updateDiag'); if (ud) ud.textContent = 'Checking…'; checkForUpdate(true).then(() => { const u2 = $('#updateDiag'); if (u2 && u2.textContent === 'Checking…') u2.textContent = 'Could not check — no connection? You are on ' + APP_VERSION + '.'; }); };
   const bhr = $('#btnHardRefresh'); if (bhr) bhr.onclick = () => { hardRefresh(); };
   const bcc = $('#btnClearCache');
   if (bcc) bcc.onclick = () => {
