@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.12';
+const APP_VERSION = '3.10.13';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5953,6 +5953,10 @@ async function checkForUpdate() {
     try { window.__lastCheck = { version: data && data.version, source, at: Date.now() }; } catch (e) {}
     const ud = $('#updateDiag');
     if (ud && data && data.version) ud.textContent = 'Latest version: ' + data.version + (data.version === APP_VERSION ? ' (you are up to date)' : ' — update available');
+    if (data && data.version && data.version === APP_VERSION) {
+      const b = $('#updateBanner'); if (b) b.classList.add('hidden');
+      const pop = $('#updatePopup'); if (pop) pop.classList.add('hidden');
+    }
     if (data && data.version && data.version !== APP_VERSION) {
       /* v3.10.12 (user, 2026-12-24: "oka popup ravachu. Enni push
          ayina old popup ayina reload kottinaka latest refresh avvali

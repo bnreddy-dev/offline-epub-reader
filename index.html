@@ -945,7 +945,7 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
         <span class="set-value">Device voice only</span>
       </div>
       <div class="set-note" id="kokoroNote">Your phone's own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically.</div>
-      <div class="set-note" id="appVersion">Version 3.10.12</div>
+      <div class="set-note" id="appVersion">Version 3.10.13</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1101,7 +1101,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.12';
+const APP_VERSION = '3.10.13';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -7022,6 +7022,10 @@ async function checkForUpdate() {
     try { window.__lastCheck = { version: data && data.version, source, at: Date.now() }; } catch (e) {}
     const ud = $('#updateDiag');
     if (ud && data && data.version) ud.textContent = 'Latest version: ' + data.version + (data.version === APP_VERSION ? ' (you are up to date)' : ' — update available');
+    if (data && data.version && data.version === APP_VERSION) {
+      const b = $('#updateBanner'); if (b) b.classList.add('hidden');
+      const pop = $('#updatePopup'); if (pop) pop.classList.add('hidden');
+    }
     if (data && data.version && data.version !== APP_VERSION) {
       /* v3.10.12 (user, 2026-12-24: "oka popup ravachu. Enni push
          ayina old popup ayina reload kottinaka latest refresh avvali
