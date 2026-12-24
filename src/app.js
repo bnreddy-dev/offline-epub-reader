@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.22';
+const APP_VERSION = '3.10.23';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5554,11 +5554,15 @@ function wire() {
   const btnExitNo = $('#btnExitNo'), btnExitYes = $('#btnExitYes');
   if (btnExitNo) btnExitNo.onclick = () => $('#exitPopup').classList.add('hidden');
   if (btnExitYes) btnExitYes.onclick = () => {
+    /* v3.10.23 (user, 2026-12-24): "Close it" must actually close
+       the app; "Keep reading" stays, and the question returns on
+       EVERY home back press. */
     exiting = true;
     stopNarration(false);
     if (state.meta) addBookmark(true);
     savePosition();
-    history.back();
+    try { window.close(); } catch (e) {}
+    setTimeout(() => { try { location.replace('about:blank'); } catch (e) {} }, 250);
   };
   const mp = $('#miniPlayer');
   if (mp) {
