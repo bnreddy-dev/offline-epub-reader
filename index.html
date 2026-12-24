@@ -574,6 +574,10 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
 .mini-btn { width: 44px; height: 44px; border-radius: 50%; border: none; background: var(--accent); color: var(--accent-text); font-size: 18px; cursor: pointer; flex: none; }
 .mini-close { width: 36px; height: 36px; background: transparent; color: var(--muted); font-size: 15px; }
 
+/* v3.10.8: remove-book control on library cards */
+.book-del { flex: none; align-self: flex-start; padding: 6px 10px; border-radius: 999px; color: var(--muted); font-size: 14px; cursor: pointer; }
+.book-del.armed { background: #b3261e; color: #fff; font-weight: 600; }
+
 </style>
 </head>
 <body>
@@ -941,7 +945,7 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
         <span class="set-value">Device voice only</span>
       </div>
       <div class="set-note" id="kokoroNote">Your phone's own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically.</div>
-      <div class="set-note" id="appVersion">Version 3.10.7</div>
+      <div class="set-note" id="appVersion">Version 3.10.8</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1097,7 +1101,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.7';
+const APP_VERSION = '3.10.8';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5932,6 +5936,21 @@ function fmtSize(bytes) {
   if (bytes < 1048576) return Math.round(bytes / 1024) + ' KB';
   return (bytes / 1048576).toFixed(1) + ' MB';
 }
+/* v3.10.8 (user, 2026-12-24): remove a book right from its library
+   card — including entries whose file is already gone (the old
+   blueprint entry), which the Storage panel never listed. */
+async function deleteBookEverywhere(id) {
+  await idbDelete('books', id).catch(() => {});
+  try { if (window.caches) { const c = await caches.open(BOOK_CACHE); await c.delete(new Request(bookCacheKey(id))); } } catch (e) {}
+  try { localStorage.removeItem('epubreader.bookmeta.' + id); } catch (e) {}
+  const chs = await idbAll('chapters').catch(() => []);
+  for (const c of chs.filter(c => c.key.indexOf(id + '::') === 0)) await idbDelete('chapters', c.key).catch(() => {});
+  await idbClearAudioForBook(id).catch(() => {});
+  if (state.meta && state.meta.id === id) { stopNarration(false); state.meta = null; }
+  library = library.filter(b => b.id !== id); saveLibrary();
+  renderLibrary(); renderContinueCard(); updateMiniPlayer();
+  toast('Book removed');
+}
 function renderLibrary() {
   const list = $('#recentList');
   if (!list) return;
@@ -5953,6 +5972,15 @@ function renderLibrary() {
     const prog = b.chapters ? Math.round((b.progress || 0)) + '% · ' + (b.language || '').toUpperCase() + (typeLabel ? ' · ' + typeLabel : '') + (sizeLabel ? ' · ' + sizeLabel : '') : '';
     meta.appendChild(el('div', 'book-prog', prog));
     card.appendChild(meta);
+    const del = el('span', 'book-del', '✕');
+    del.title = 'Remove this book';
+    del.onclick = (ev) => {
+      ev.stopPropagation();
+      if (del.dataset.armed === '1') { deleteBookEverywhere(b.id); return; }
+      del.dataset.armed = '1'; del.textContent = 'Delete?'; del.classList.add('armed');
+      setTimeout(() => { del.dataset.armed = ''; del.textContent = '✕'; del.classList.remove('armed'); }, 3000);
+    };
+    card.appendChild(del);
     card.onclick = () => reopenBook(b.id);
     list.appendChild(card);
   });

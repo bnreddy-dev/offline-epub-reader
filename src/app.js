@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.7';
+const APP_VERSION = '3.10.8';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -4867,6 +4867,21 @@ function fmtSize(bytes) {
   if (bytes < 1048576) return Math.round(bytes / 1024) + ' KB';
   return (bytes / 1048576).toFixed(1) + ' MB';
 }
+/* v3.10.8 (user, 2026-12-24): remove a book right from its library
+   card — including entries whose file is already gone (the old
+   blueprint entry), which the Storage panel never listed. */
+async function deleteBookEverywhere(id) {
+  await idbDelete('books', id).catch(() => {});
+  try { if (window.caches) { const c = await caches.open(BOOK_CACHE); await c.delete(new Request(bookCacheKey(id))); } } catch (e) {}
+  try { localStorage.removeItem('epubreader.bookmeta.' + id); } catch (e) {}
+  const chs = await idbAll('chapters').catch(() => []);
+  for (const c of chs.filter(c => c.key.indexOf(id + '::') === 0)) await idbDelete('chapters', c.key).catch(() => {});
+  await idbClearAudioForBook(id).catch(() => {});
+  if (state.meta && state.meta.id === id) { stopNarration(false); state.meta = null; }
+  library = library.filter(b => b.id !== id); saveLibrary();
+  renderLibrary(); renderContinueCard(); updateMiniPlayer();
+  toast('Book removed');
+}
 function renderLibrary() {
   const list = $('#recentList');
   if (!list) return;
@@ -4888,6 +4903,15 @@ function renderLibrary() {
     const prog = b.chapters ? Math.round((b.progress || 0)) + '% · ' + (b.language || '').toUpperCase() + (typeLabel ? ' · ' + typeLabel : '') + (sizeLabel ? ' · ' + sizeLabel : '') : '';
     meta.appendChild(el('div', 'book-prog', prog));
     card.appendChild(meta);
+    const del = el('span', 'book-del', '✕');
+    del.title = 'Remove this book';
+    del.onclick = (ev) => {
+      ev.stopPropagation();
+      if (del.dataset.armed === '1') { deleteBookEverywhere(b.id); return; }
+      del.dataset.armed = '1'; del.textContent = 'Delete?'; del.classList.add('armed');
+      setTimeout(() => { del.dataset.armed = ''; del.textContent = '✕'; del.classList.remove('armed'); }, 3000);
+    };
+    card.appendChild(del);
     card.onclick = () => reopenBook(b.id);
     list.appendChild(card);
   });
