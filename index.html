@@ -974,7 +974,7 @@ body.dev-tablet .recent-list { display: grid; grid-template-columns: 1fr 1fr; }
         <span class="set-value">Device voice only</span>
       </div>
       <div class="set-note" id="kokoroNote">Your phone's own voice reads — fully offline, no servers, no downloads. Indian voices are preferred automatically.</div>
-      <div class="set-note" id="appVersion">Version 3.10.17</div>
+      <div class="set-note" id="appVersion">Version 3.10.18</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1142,7 +1142,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.17';
+const APP_VERSION = '3.10.18';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -7135,6 +7135,20 @@ async function checkForUpdate() {
       source = 'version.json';
     }
     try { window.__lastCheck = { version: data && data.version, source, at: Date.now() }; } catch (e) {}
+    /* v3.10.18 (user, 2026-12-24: popup/header stuck looping): the
+       raw version races ahead of what GitHub Pages can actually
+       serve (edge lag ~10 min). Prompting then traps him — reload
+       lands the same build and the popup returns. Only prompt
+       when the Pages-served version itself is newer, i.e. the
+       update is truly deliverable by a reload. */
+    if (data && data.version && data.version !== APP_VERSION && source !== 'version.json') {
+      try {
+        const pr = await fetch('version.json', { cache: 'no-store' });
+        const pj = pr.ok ? await pr.json() : null;
+        if (!pj || pj.version === APP_VERSION) return; // edge still catching up — stay silent
+        data = pj; source = 'version.json';
+      } catch (e) { return; }
+    }
     const ud = $('#updateDiag');
     if (ud && data && data.version) ud.textContent = 'Latest version: ' + data.version + (data.version === APP_VERSION ? ' (you are up to date)' : ' — update available');
     if (data && data.version && data.version === APP_VERSION) {
