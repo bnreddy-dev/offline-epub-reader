@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.10.13';
+const APP_VERSION = '3.10.14';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -4690,6 +4690,15 @@ function defineWord(word) {
 /* ---------------- themes / fonts / direction ---------------- */
 function applyTheme() {
   document.body.dataset.theme = settings.theme;
+  // v3.10.14 (user, 2026-12-24: white line at the bottom in dark
+  // theme): the browser paints the gesture-bar strip from the
+  // theme-color meta, which was fixed light. Follow the theme.
+  try {
+    const bg = getComputedStyle(document.body).getPropertyValue('--bg').trim();
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && bg) meta.setAttribute('content', bg);
+    document.documentElement.style.background = bg;
+  } catch (e) {}
   document.querySelector('meta[name="theme-color"]').setAttribute('content', settings.theme === 'dark' ? '#171310' : settings.theme === 'white' ? '#f7f7f7' : '#f5eedd');
   // v3.1: sync the Lighting-tab theme swatches (white / cream / black)
   $$('#themeSwatches .swatch').forEach(b => b.classList.toggle('active', b.dataset.theme === settings.theme));
