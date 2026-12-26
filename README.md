@@ -510,6 +510,22 @@ The client asked for more — what a top developer would add beyond the client's
 - **Manual flip:** the user can also flip the page themselves at any time (swipe/tap), with the same 3D effect.
 - **Reading continuity is unbreakable:** the narration keeps going from exactly where it was — mid-sentence if needed — across the page turn. Turning a page must never make the reading slip, skip, restart, or lose its place. The voice, the highlight, and the bounce all continue seamlessly onto the new page. The page flip is purely visual; the narration engine and the page display are independent.
 
+
+## Voice credits
+
+Hybrid voices: online a natural voice reads, offline the device voice
+always reads. Optional Telugu Piper voices download once and then work
+offline.
+
+- Piper engine (GPL-3.0) with eSpeak NG phonemizer (GPL-3.0), via
+  `@diffusionstudio/piper-wasm`; ONNX Runtime Web (MIT).
+- Padmavathi and Venkatesh Telugu voices: AI4Bharat IndicVoices-R
+  dataset (https://huggingface.co/datasets/ai4bharat/indicvoices_r),
+  CC-BY-4.0, trained by PravalX.
+- Google Telugu voice: Google crowdsourced Telugu speech (OpenSLR 66,
+  https://openslr.org/66/), CC BY-SA 4.0.
+- Voice models: rhasspy/piper-voices on Hugging Face.
+
 ## License
 
 MIT — see [LICENSE](LICENSE). Free for readers, students and contributors.

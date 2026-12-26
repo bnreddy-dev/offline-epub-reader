@@ -20,7 +20,7 @@ const CACHE = 'gtts-v3';
    v3.6.5 (U): SHELL_CACHE bumped to app-shell-v3. The cache name is also
    the per-release key for the cache-busted shell fetch (see below) — it is
    bumped every release, so one name change covers both. */
-const SHELL_CACHE = 'app-shell-v58';
+const SHELL_CACHE = 'app-shell-v59';
 /* v3.8: offline-complete runtime caches. Fonts (Google Fonts CSS + woff2)
    and the Kokoro CDN module graph (jsdelivr) are cache-first so that after
    ONE online load, Telugu text shaping and the English voice module work
@@ -196,8 +196,8 @@ self.addEventListener('fetch', event => {
   if (req.method === 'GET') {
     let host = '';
     try { host = new URL(req.url).hostname; } catch (e) {}
-    if (host === 'fonts.googleapis.com' || host === 'fonts.gstatic.com' || host === 'cdn.jsdelivr.net') {
-      const cacheName = host === 'cdn.jsdelivr.net' ? CDN_CACHE : FONT_CACHE;
+    if (host === 'fonts.googleapis.com' || host === 'fonts.gstatic.com' || host === 'cdn.jsdelivr.net' || host === 'cdnjs.cloudflare.com') {
+      const cacheName = (host === 'cdn.jsdelivr.net' || host === 'cdnjs.cloudflare.com') ? CDN_CACHE : FONT_CACHE;
       event.respondWith((async () => {
         const cache = await caches.open(cacheName);
         const hit = await cache.match(req);

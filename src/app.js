@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.12.9';
+const APP_VERSION = '3.13.0';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1182,7 +1182,7 @@ async function warmEnglishBook(token) {
    offline; if the worker is not active the audio still plays direct. */
 function googleTtsUrl(text, lang) {
   const lc = langCode(lang);
-  const params = new URLSearchParams({ ie: 'UTF-8', tl: lc === 'hi' ? 'hi' : (lc === 'en' ? 'en-IN' : 'te'), client: 'tw-ob', total: '1', idx: '0', textlen: String(text.length), q: text });
+  const params = new URLSearchParams({ ie: 'UTF-8', tl: googleLangTag(lc), client: 'tw-ob', total: '1', idx: '0', textlen: String(text.length), q: text });
   return 'https://translate.google.com/translate_tts?' + params.toString();
 }
 function gtEstimateSec(text) {
@@ -1736,8 +1736,10 @@ function deviceVoiceFor(lang, indianOnly) {
   const userPick = matches.find(v => v.default);
   if (userPick) return userPick;
   // Otherwise select by region: Indian voices first (en-IN / te-IN / hi-IN), local (offline) first.
+  const reg = regionInfo().region.toLowerCase();
+  const regional = matches.filter(v => v.lang.toLowerCase() === code + '-' + reg);
   const indian = matches.filter(v => v.lang.toLowerCase() === code + '-in');
-  const pool = indian.length ? indian : (indianOnly ? [] : matches);
+  const pool = regional.length ? regional : (indian.length ? indian : (indianOnly ? [] : matches));
   if (!pool.length) return null;
   return pool.find(v => v.localService) || pool[0];
 }
@@ -1780,38 +1782,246 @@ function devicePlayPart(text, voice, rate, token) {
     try { speechSynthesis.speak(u); } catch (e) { finish(false); }
   });
 }
+/* ---------------- hybrid voices (v3.13.0, user 2026-12-26) ----------------
+   Online = natural voice (Google cached audio / downloaded Piper),
+   offline = device voice floor. Playback NEVER waits: a natural clip
+   that is not ready inside the foreground budget falls back to the
+   device voice for that sentence; prefetch makes the next sentences
+   natural. Piper models download ONCE (opt-in, background, progress,
+   cancel), live in their own cache that hard-refresh/clear-cache keep,
+   and load once per session in a worker. */
+const PIPER_CACHE = 'piper-voices-v1';
+const PIPER_VOICES = [
+  { id: 'padmavathi', lang: 'te', name: 'Padmavathi (female)', mb: 64, speakers: 1,
+    url: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/te/te_IN/padmavathi/medium/te_IN-padmavathi-medium.onnx',
+    credit: 'Dataset: AI4Bharat IndicVoices-R, CC-BY-4.0. Trained by PravalX.' },
+  { id: 'venkatesh', lang: 'te', name: 'Venkatesh (male)', mb: 64, speakers: 1,
+    url: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/te/te_IN/venkatesh/medium/te_IN-venkatesh-medium.onnx',
+    credit: 'Dataset: AI4Bharat IndicVoices-R, CC-BY-4.0. Trained by PravalX.' },
+  { id: 'google', lang: 'te', name: 'Google Telugu (39 voices)', mb: 77, speakers: 39,
+    url: 'https://huggingface.co/rhasspy/piper-voices/resolve/main/te/te_IN/google/medium/te_IN-google-medium.onnx',
+    credit: 'Dataset: Google crowdsourced Telugu speech (OpenSLR 66), CC BY-SA 4.0.' },
+];
+const PIPER_RUNTIME_MB = 29; // onnxruntime wasm + espeak-ng data, once
+const piperState = { downloaded: {}, downloading: {}, worker: null, loadedId: '', cfg: null, seq: 0, pending: new Map(), queue: Promise.resolve(), failed: false };
+function voiceChoiceFor(code) {
+  const c = settings.voiceChoice && settings.voiceChoice[code];
+  return c || 'auto';
+}
+function regionInfo() {
+  // Timezone is primary (phone language often defaults to US English).
+  let tz = '';
+  try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+  if (settings.regionOverride) return { region: settings.regionOverride, tz, source: 'manual' };
+  if (tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta') return { region: 'IN', tz, source: 'timezone' };
+  const m = { 'Asia/Dhaka': 'BD', 'Asia/Karachi': 'PK', 'Asia/Colombo': 'LK', 'Asia/Kathmandu': 'NP',
+    'Europe/London': 'GB', 'Australia/Sydney': 'AU', 'Australia/Melbourne': 'AU', 'Pacific/Auckland': 'NZ',
+    'America/Toronto': 'CA', 'Africa/Johannesburg': 'ZA', 'Asia/Singapore': 'SG', 'Asia/Dubai': 'AE' };
+  if (m[tz]) return { region: m[tz], tz, source: 'timezone' };
+  if (/^America\//.test(tz)) return { region: 'US', tz, source: 'timezone' };
+  if (/^Europe\//.test(tz)) return { region: 'GB', tz, source: 'timezone' };
+  if (/^Australia\//.test(tz)) return { region: 'AU', tz, source: 'timezone' };
+  return { region: 'IN', tz, source: 'default' };
+}
+function googleLangTag(code) {
+  if (code === 'hi') return 'hi';
+  if (code === 'te') return 'te';
+  return 'en-' + regionInfo().region; // region-matched English, e.g. en-IN
+}
+async function piperDownloaded(id) {
+  if (piperState.downloaded[id] != null) return piperState.downloaded[id];
+  try {
+    const cache = await caches.open(PIPER_CACHE);
+    const v = PIPER_VOICES.find(x => x.id === id);
+    const hit = v && await cache.match(v.url);
+    piperState.downloaded[id] = !!hit;
+  } catch (e) { piperState.downloaded[id] = false; }
+  return piperState.downloaded[id];
+}
+async function piperDownload(voice, onProgress) {
+  if (piperState.downloading[voice.id]) return piperState.downloading[voice.id];
+  const job = (async () => {
+    try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
+    try {
+      const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+      if (est && est.quota && est.usage != null && (est.quota - est.usage) < (voice.mb + PIPER_RUNTIME_MB + 20) * 1048576)
+        throw new Error('Not enough free storage for this voice.');
+    } catch (e) { if (e && /storage/.test(e.message)) throw e; }
+    const ctrl = new AbortController();
+    piperState['abort_' + voice.id] = ctrl;
+    const res = await fetch(voice.url, { signal: ctrl.signal });
+    if (!res.ok || !res.body) throw new Error('Download failed (' + res.status + ')');
+    const total = +res.headers.get('content-length') || voice.mb * 1048576;
+    const reader = res.body.getReader();
+    const chunks = []; let done = 0;
+    for (;;) {
+      const { done: fin, value } = await reader.read();
+      if (fin) break;
+      chunks.push(value); done += value.length;
+      if (onProgress) onProgress(done, total);
+    }
+    const blob = new Blob(chunks, { type: 'application/octet-stream' });
+    if (blob.size < 1000000) throw new Error('Download incomplete — try again.');
+    const cache = await caches.open(PIPER_CACHE);
+    await cache.put(voice.url, new Response(blob));
+    // config alongside, same cache
+    try { const c = await fetch(voice.url + '.json'); if (c.ok) await cache.put(voice.url + '.json', c); } catch (e) {}
+    piperState.downloaded[voice.id] = true;
+    return true;
+  })();
+  piperState.downloading[voice.id] = job;
+  try { return await job; } finally { delete piperState.downloading[voice.id]; }
+}
+async function piperDelete(voice) {
+  try {
+    const cache = await caches.open(PIPER_CACHE);
+    await cache.delete(voice.url); await cache.delete(voice.url + '.json');
+  } catch (e) {}
+  piperState.downloaded[voice.id] = false;
+  if (piperState.loadedId === voice.id) { piperState.loadedId = ''; }
+}
+async function piperWorker() {
+  if (piperState.worker) return piperState.worker;
+  if (piperState.workerPromise) return piperState.workerPromise;
+  piperState.workerPromise = (async () => {
+  const [ortJs, phonJs] = await Promise.all([
+    fetch('https://cdnjs.cloudflare.com/ajax/libs/onnxruntime-web/1.18.0/ort.min.js').then(r => { if (!r.ok) throw new Error('runtime download failed'); return r.text(); }),
+    fetch('https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.js').then(r => { if (!r.ok) throw new Error('runtime download failed'); return r.text(); }),
+  ]);
+  const code = ortJs + '\n;' + phonJs + '\n;' + `
+    let sess=null, cfg=null, phon=null;
+    async function ensurePhon(){
+      if(phon) return phon;
+      phon=await createPiperPhonemize({
+        locateFile:f=>f.endsWith('.wasm')?'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.wasm':f.endsWith('.data')?'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.data':f,
+        print:t=>{try{self.__ids=JSON.parse(t).phoneme_ids}catch(e){}},
+        printErr:()=>{}});
+      return phon;
+    }
+    self.onmessage=async e=>{
+      const m=e.data;
+      try{
+        if(m.type==='load'){
+          cfg=m.cfg;
+          ort.env.wasm.numThreads=1;
+          ort.env.wasm.wasmPaths='https://cdnjs.cloudflare.com/ajax/libs/onnxruntime-web/1.18.0/';
+          sess=await ort.InferenceSession.create(m.model,{executionProviders:['wasm']});
+          await ensurePhon();
+          self.postMessage({id:m.id,ok:true});
+        }else if(m.type==='synth'){
+          if(!sess) throw new Error('voice not loaded');
+          const ph=await ensurePhon();
+          self.__ids=null;
+          ph.callMain(['-l',cfg.espeak.voice,'--input',JSON.stringify([{text:m.text}]),'--espeak_data','/espeak-ng-data']);
+          const raw=self.__ids; if(!raw||!raw.length) throw new Error('no phonemes');
+          const ids=[cfg.phoneme_id_map['^'][0]];
+          for(const x of raw){ids.push(x);ids.push(0);}
+          ids.push(cfg.phoneme_id_map['$'][0]);
+          const feeds={input:new ort.Tensor('int64',BigInt64Array.from(ids.map(BigInt)),[1,ids.length]),
+            input_lengths:new ort.Tensor('int64',BigInt64Array.from([BigInt(ids.length)]),[1]),
+            scales:new ort.Tensor('float32',Float32Array.from([cfg.inference.noise_scale,(cfg.inference.length_scale||1)/(m.rate||1),cfg.inference.noise_w]),[3])};
+          if(sess.inputNames.includes('sid')) feeds.sid=new ort.Tensor('int64',BigInt64Array.from([BigInt(m.speaker||0)]),[1]);
+          const res=await sess.run(feeds);
+          const audio=res[sess.outputNames[0]].data;
+          const out=Float32Array.from(audio);
+          self.postMessage({id:m.id,ok:true,samples:out,sampleRate:cfg.audio.sample_rate},[out.buffer]);
+        }
+      }catch(err){ self.postMessage({id:m.id,ok:false,error:String(err&&err.message||err)}); }
+    };`;
+  const w = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+  return w;
+  })();
+  try { piperState.worker = await piperState.workerPromise; } catch (e) { piperState.workerPromise = null; throw e; }
+  const w = piperState.worker;
+  w.onmessage = e => {
+    const p = piperState.pending.get(e.data.id);
+    if (!p) return;
+    piperState.pending.delete(e.data.id);
+    if (e.data.ok) p.resolve(e.data); else p.reject(new Error(e.data.error || 'piper failed'));
+  };
+  w.onerror = () => { piperState.failed = true; };
+  piperState.worker = w;
+  return w;
+}
+async function piperCall(msg, transfer, timeoutMs) {
+  const worker = await piperWorker();
+  return new Promise((resolve, reject) => {
+    const id = ++piperState.seq;
+    const timer = setTimeout(() => { piperState.pending.delete(id); reject(new Error('piper timeout')); }, timeoutMs || 60000);
+    piperState.pending.set(id, { resolve: v => { clearTimeout(timer); resolve(v); }, reject: e => { clearTimeout(timer); reject(e); } });
+    worker.postMessage(Object.assign({ id }, msg), transfer || []);
+  });
+}
+async function piperEnsureLoaded(voice) {
+  if (piperState.loadedId === voice.id) return true;
+  if (piperState.failed) throw new Error('piper unavailable');
+  const cache = await caches.open(PIPER_CACHE);
+  const hit = await cache.match(voice.url);
+  if (!hit) throw new Error('voice not downloaded');
+  let cfg = null;
+  const cfgHit = await cache.match(voice.url + '.json');
+  if (cfgHit) cfg = await cfgHit.json().catch(() => null);
+  if (!cfg) { const r = await fetch(voice.url + '.json'); cfg = await r.json(); }
+  const model = await hit.arrayBuffer();
+  await piperCall({ type: 'load', model, cfg }, [model], 120000);
+  piperState.loadedId = voice.id;
+  piperState.cfg = cfg;
+  return true;
+}
+function piperSynth(voice, text, rate) {
+  // Serial queue: one synthesis at a time, never a pile-up.
+  const run = async () => {
+    await piperEnsureLoaded(voice);
+    const speaker = voice.id === 'google' ? (settings.piperGoogleSpeaker || 0) : 0;
+    const r = await piperCall({ type: 'synth', text, rate: clamp(rate || 1, 0.6, 1.8), speaker }, [], 90000);
+    return { format: 'pcm', samples: r.samples, sampleRate: r.sampleRate, duration: r.samples.length / r.sampleRate };
+  };
+  const p = piperState.queue.then(run, run);
+  piperState.queue = p.catch(() => {});
+  return p;
+}
+function deviceClip(clean, lang) {
+  const dv = deviceVoiceFor(lang);
+  if (!dv) return null;
+  return { format: 'device', text: clean, voice: dv, duration: Math.max(1, clean.length / 15) };
+}
+function raceBudget(promise, ms) {
+  return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('budget')), ms))]);
+}
 async function synthesizeNeural(text, lang, opts) {
   opts = opts || {};
   const clean = sanitizeForSpeech(text, lang);
   if (!hasSpeakable(clean)) return { empty: true };
-  // v3.10.4 (user, 2026-12-20): device voice ONLY — no online
-  // servers of any kind. Indian device voices preferred.
-  {
-    const dv = deviceVoiceFor(lang);
-    if (dv) return { format: 'device', text: clean, voice: dv, duration: Math.max(1, clean.length / 15) };
-    throw new Error('no-device-voice');
+  const code = langCode(lang);
+  const choice = voiceChoiceFor(code);
+  const dev = () => deviceClip(clean, lang);
+  const budget = opts.background ? 0 : 2500;
+  if (choice === 'device') { const d = dev(); if (d) return d; }
+  const piperId = choice.indexOf('piper:') === 0 ? choice.slice(6)
+    : (choice === 'auto' && code === 'te' && settings.piperAutoId ? settings.piperAutoId : '');
+  if (piperId) {
+    const voice = PIPER_VOICES.find(v => v.id === piperId && v.lang === code);
+    if (voice && await piperDownloaded(voice.id)) {
+      try {
+        const p = piperSynth(voice, clean, opts.rate || 1);
+        return budget ? await raceBudget(p, budget) : await p;
+      } catch (e) {}
+      const d = dev(); if (d) return d;
+    }
   }
-  // v3.9.4: Fast English voice (Google, online) for devices too slow
-  // for on-device synthesis — same gap-free GT pipeline as Telugu.
-  if (langCode(lang) === 'en' && (settings.enVoice === 'google' || NEURAL.enGoogleSession)) {
-    return synthesizeGoogle(clean, lang, opts);
+  if (choice !== 'device' && netOnline()) {
+    try {
+      const p = synthesizeGoogle(clean, lang, opts);
+      const clip = budget ? await raceBudget(p, 4000) : await p;
+      if (clip && clip.parts && clip.parts.some(part => part.slot.el.readyState >= 3 && part.slot.el.duration > 0)) return clip;
+      if (clip && !budget) return clip;
+    } catch (e) {}
   }
-  // Kokoro (English/Hindi)
-  const voice = neuralVoiceFor(lang);
-  const rate = opts.rate || 1;
-  // v3.9.0: chunks synthesize in PARALLEL (two workers), and the first
-  // chunk is short so first audio arrives sooner.
-  const chunks = kokoroChunks(clean);
-  const results = await Promise.all(chunks.map(chunk => synthesizeKokoro(chunk, voice, rate, opts.cancelled, !!opts.background)));
-  if (opts.cancelled && opts.cancelled()) throw new Error('cancelled');
-  const parts = results.map(r => r.samples);
-  let sampleRate = (results[0] && results[0].sampleRate) || KOKORO_SAMPLE_RATE;
-  let total = 0;
-  parts.forEach(a => { total += a.length; });
-  const merged = new Float32Array(total);
-  let off = 0;
-  parts.forEach(a => { merged.set(a, off); off += a.length; });
-  return { format: 'pcm', samples: merged, sampleRate, duration: total / sampleRate };
+  const d = dev(); if (d) return d;
+  if (choice !== 'device') {
+    try { return await synthesizeGoogle(clean, lang, opts); } catch (e) {}
+  }
+  throw new Error('no-device-voice');
 }
 async function playClip(clip, lang, opts) {
   opts = opts || {};
@@ -4149,7 +4359,7 @@ async function speakCurrent() {
       // Retry the SAME sentence; if the device is simply slow, wait
       // honestly and resume on the same sentence — never skip it
       // silently (live test: highlight crept past unspoken sentences).
-      if (e && e.message === 'no-device-voice') {
+      if (err && err.message === 'no-device-voice') {
         pauseNarration();
         toast('No ' + langDisplayName(lang) + ' voice on this phone yet. Phone Settings → Accessibility → Text-to-speech → install the ' + langDisplayName(lang) + ' voice once, then press play.');
         return;
@@ -5542,23 +5752,47 @@ async function renderStoragePanel() {
     };
   });
 }
-// v3.10.6: device voice only — the phone's own voice is the engine for
-// every language. Panels name the actual phone voice, never Kokoro/Google.
 function voiceEngineLabel(lang) {
+  const code = langCode(lang);
+  const choice = voiceChoiceFor(code);
+  if (choice.indexOf('piper:') === 0) {
+    const v = PIPER_VOICES.find(x => x.id === choice.slice(6));
+    if (v) return 'Natural voice: ' + v.name + ' · downloaded, works offline';
+  }
+  if (choice === 'google') return 'Natural online voice' + (code === 'en' ? ' (' + googleLangTag(code) + ')' : '') + ' · device voice offline';
   const v = deviceVoiceFor(lang);
   return v ? ('Phone voice: ' + v.name + (v.localService ? ' · works offline' : '')) : 'No voice on this phone yet';
 }
-function updateVoicePanel() {
+async function updateVoicePanel() {
   const p = $('#voicePanel');
   if (!p) return;
   refreshDeviceVoices();
+  const reg = regionInfo();
   const status = NEURAL.status ? '<p class="voice-status">' + esc(NEURAL.status) + '</p>' : '';
-  let html = '<h3>Voices on this phone</h3>' +
-    '<p>Tap a voice to use it for that language — it speaks a sample so you can hear it. Your choice is saved.</p>';
-  [['en', 'English'], ['hi', 'Hindi'], ['te', 'Telugu']].forEach(([code, label]) => {
-    const voices = DEVICE_VOICES.filter(v => v.lang && v.lang.toLowerCase().indexOf(code) === 0);
+  let html = '<h3>Voices</h3>' +
+    '<p>Online, a natural voice reads. Offline, your phone voice always reads — playback never waits for a download.</p>' +
+    '<p>Region: <b>' + esc(reg.region) + '</b> (from timezone ' + esc(reg.tz || '—') + '). English uses ' + esc(googleLangTag('en')) + '.</p>';
+  for (const [code, label] of [['en', 'English'], ['hi', 'Hindi'], ['te', 'Telugu']]) {
+    const choice = voiceChoiceFor(code);
     const current = deviceVoiceFor(code);
-    html += '<p><b>' + label + ':</b> ' + esc(current ? current.name : 'No voice on this phone yet') + '</p>';
+    html += '<p><b>' + label + '</b></p><div class="voice-pick-list">';
+    const opt = (val, text) => '<button type="button" class="voice-pick' + (choice === val ? ' active' : '') +
+      '" data-choice-lang="' + code + '" data-choice="' + val + '">' + (choice === val ? '✓ ' : '') + esc(text) + '</button>';
+    html += opt('auto', 'Auto — natural online, phone voice offline');
+    html += opt('google', 'Natural online voice' + (code === 'en' ? ' (' + googleLangTag(code) + ')' : '') + ' · Online');
+    html += opt('device', 'Phone voice' + (current ? ': ' + current.name : ' (none yet)') + ' · Offline');
+    if (code === 'te') {
+      for (const v of PIPER_VOICES) {
+        const dl = await piperDownloaded(v.id);
+        html += opt('piper:' + v.id, v.name + (dl ? ' · Downloaded ✓ offline' : ' · Download ' + v.mb + ' MB once'));
+        if (!dl) html += '<button type="button" class="voice-pick" data-dl="' + v.id + '">⬇ Download ' + esc(v.name) + ' (' + v.mb + ' MB + ' + PIPER_RUNTIME_MB + ' MB engine, once)</button>';
+        else html += '<button type="button" class="voice-pick" data-del="' + v.id + '">Delete ' + esc(v.name) + ' download</button>';
+      }
+      html += '<p class="set-note">Google Telugu speaker (0–38): <input id="piperSpeaker" type="number" min="0" max="38" value="' +
+        (settings.piperGoogleSpeaker || 0) + '" style="width:64px"></p>';
+    }
+    html += '</div>';
+    const voices = DEVICE_VOICES.filter(v => v.lang && v.lang.toLowerCase().indexOf(code) === 0);
     if (voices.length > 1) {
       html += '<div class="voice-pick-list">' + voices.map(v =>
         '<button type="button" class="voice-pick' + (current && v.name === current.name ? ' active' : '') +
@@ -5566,10 +5800,37 @@ function updateVoicePanel() {
         (current && v.name === current.name ? '✓ ' : '') + esc(v.name) + ' · ' + esc(v.lang) + (v.localService ? ' · offline' : '') +
         '</button>').join('') + '</div>';
     }
-  });
-  html += '<p>Your phone\u2019s own voice reads — fully offline, no servers, no downloads. To add a language voice: Phone Settings → Accessibility → Text-to-speech.</p>' + status;
+  }
+  html += '<p class="set-note">Voice credits: Piper engine (GPL-3.0) with eSpeak NG phonemizer (GPL-3.0), ONNX Runtime Web (MIT). ' +
+    'Padmavathi &amp; Venkatesh: AI4Bharat IndicVoices-R dataset, CC-BY-4.0, trained by PravalX. ' +
+    'Google Telugu: Google crowdsourced Telugu speech (OpenSLR 66), CC BY-SA 4.0. ' +
+    'Models: rhasspy/piper-voices on Hugging Face. Downloaded voices stay until you delete them — hard refresh and clear cache keep them.</p>' + status;
   p.innerHTML = html;
-  p.querySelectorAll('.voice-pick').forEach(btn => {
+  const sample = code => code === 'te' ? 'సముద్రం ఒడ్డున ఒక పాత దీపస్తంభం ఉండేది.' : code === 'hi' ? 'Namaste, main aapki kitaab padhungi.' : 'Hello, I will read your book.';
+  p.querySelectorAll('[data-choice]').forEach(btn => {
+    btn.onclick = async () => {
+      const code = btn.dataset.choiceLang, val = btn.dataset.choice;
+      settings.voiceChoice = settings.voiceChoice || {};
+      settings.voiceChoice[code] = val;
+      if (val.indexOf('piper:') === 0) settings.piperAutoId = val.slice(6);
+      saveSettings(); cancelPrefetch();
+      updateVoicePanel(); renderLangList();
+      if (val.indexOf('piper:') === 0) {
+        const v = PIPER_VOICES.find(x => x.id === val.slice(6));
+        if (v && !(await piperDownloaded(v.id))) { startPiperDownload(v); return; }
+      }
+      try { await speakNeural(sample(code), code, { rate: 1 }); } catch (e) { toast('Voice sample could not play — phone voice will read.'); }
+    };
+  });
+  p.querySelectorAll('[data-dl]').forEach(btn => {
+    btn.onclick = () => { const v = PIPER_VOICES.find(x => x.id === btn.dataset.dl); if (v) startPiperDownload(v); };
+  });
+  p.querySelectorAll('[data-del]').forEach(btn => {
+    btn.onclick = async () => { const v = PIPER_VOICES.find(x => x.id === btn.dataset.del); if (v) { await piperDelete(v); toast(v.name + ' download deleted'); updateVoicePanel(); } };
+  });
+  const sp = p.querySelector('#piperSpeaker');
+  if (sp) sp.onchange = () => { settings.piperGoogleSpeaker = clamp(parseInt(sp.value, 10) || 0, 0, 38); saveSettings(); };
+  p.querySelectorAll('.voice-pick[data-vname]').forEach(btn => {
     btn.onclick = () => {
       const code = btn.dataset.vlang, name = btn.dataset.vname;
       settings.voicePick = settings.voicePick || {};
@@ -5578,13 +5839,32 @@ function updateVoicePanel() {
       updateVoicePanel(); renderLangList();
       try {
         speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(code === 'te' ? 'Namaste, nenu mee pustakam chaduvuthanu.' : code === 'hi' ? 'Namaste, main aapki kitaab padhungi.' : 'Hello, I will read your book.');
+        const u = new SpeechSynthesisUtterance(sample(code));
         const v = DEVICE_VOICES.find(x => x.name === name);
         if (v) { u.voice = v; u.lang = v.lang; }
         speechSynthesis.speak(u);
       } catch (e) {}
     };
   });
+}
+function startPiperDownload(voice) {
+  toast('Downloading ' + voice.name + ' in the background — reading keeps working.');
+  setDlProgress('Downloading ' + voice.name + ' voice…', 0, 100);
+  piperDownload(voice, (done, total) => setDlProgress('Downloading ' + voice.name + ' voice…', done, total))
+    .then(() => {
+      hideDlBar();
+      settings.voiceChoice = settings.voiceChoice || {};
+      settings.voiceChoice.te = 'piper:' + voice.id;
+      settings.piperAutoId = voice.id;
+      saveSettings(); cancelPrefetch();
+      toast(voice.name + ' ready — Telugu now reads offline with this voice.');
+      updateVoicePanel();
+    })
+    .catch(e => {
+      hideDlBar();
+      toast('Voice download did not finish — phone voice keeps reading. ' + (e && e.message ? e.message : ''));
+      updateVoicePanel();
+    });
 }
 
 /* ---------------- mood menu ---------------- */
@@ -6329,7 +6609,7 @@ async function hardRefreshCore() {
   try {
     if (window.caches) {
       const names = await caches.keys();
-      await Promise.all(names.filter(n => n !== BOOK_CACHE).map(n => caches.delete(n)));
+      await Promise.all(names.filter(n => n !== BOOK_CACHE && n !== PIPER_CACHE).map(n => caches.delete(n)));
     }
   } catch (e) {}
   try { localStorage.removeItem('epubreader.updatePopupShownFor'); } catch (e) {}
@@ -6355,7 +6635,7 @@ async function clearAppCaches() {
   try {
     if (window.caches) {
       const names = await caches.keys();
-      await Promise.all(names.filter(n => n !== BOOK_CACHE).map(n => caches.delete(n)));
+      await Promise.all(names.filter(n => n !== BOOK_CACHE && n !== PIPER_CACHE).map(n => caches.delete(n)));
     }
     saveLangDlState({});
     cancelPrefetch();
@@ -6511,3 +6791,4 @@ async function init() {
 }
 document.addEventListener('DOMContentLoaded', init);
 if (document.readyState !== 'loading') init();
+
