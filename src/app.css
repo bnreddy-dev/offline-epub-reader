@@ -613,3 +613,5 @@ body.listening .page .sentence.speaking { opacity: 1; }
 .car-play { width: 150px; height: 150px; border-radius: 50%; border: none; background: var(--accent); color: var(--accent-text); font-size: 56px; }
 .car-row { display: flex; gap: 16px; }
 .car-btn { min-width: 96px; min-height: 64px; border-radius: 16px; border: 1px solid #444; background: #1a1a1a; color: #fff; font-size: 20px; }
+
+.voice-row{display:flex;gap:6px;align-items:stretch}.voice-row .voice-pick{flex:1}.voice-del{flex:0 0 auto;width:46px;border-radius:12px;border:1px solid var(--border);background:transparent;color:#c0392b;font-size:16px;cursor:pointer;opacity:.75}.voice-del.confirm{width:auto;padding:0 12px;background:#c0392b;color:#fff;opacity:1;font-size:13px;font-weight:600}

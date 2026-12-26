@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.13.0';
+const APP_VERSION = '3.13.1';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5784,15 +5784,26 @@ async function updateVoicePanel() {
     if (code === 'te') {
       for (const v of PIPER_VOICES) {
         const dl = await piperDownloaded(v.id);
-        html += opt('piper:' + v.id, v.name + (dl ? ' · Downloaded ✓ offline' : ' · Download ' + v.mb + ' MB once'));
-        if (!dl) html += '<button type="button" class="voice-pick" data-dl="' + v.id + '">⬇ Download ' + esc(v.name) + ' (' + v.mb + ' MB + ' + PIPER_RUNTIME_MB + ' MB engine, once)</button>';
-        else html += '<button type="button" class="voice-pick" data-del="' + v.id + '">Delete ' + esc(v.name) + ' download</button>';
+        if (!dl) {
+          html += opt('piper:' + v.id, v.name + ' · Download ' + v.mb + ' MB once');
+          html += '<button type="button" class="voice-pick" data-dl="' + v.id + '">⬇ Download ' + esc(v.name) + ' (' + v.mb + ' MB + ' + PIPER_RUNTIME_MB + ' MB engine, once)</button>';
+        } else {
+          html += '<div class="voice-row">' + opt('piper:' + v.id, v.name + ' · Downloaded ✓ offline') +
+            '<button type="button" class="voice-del" data-del="' + v.id + '" aria-label="Delete ' + esc(v.name) + ' download" title="Delete download">🗑</button></div>';
+        }
       }
       html += '<p class="set-note">Google Telugu speaker (0–38): <input id="piperSpeaker" type="number" min="0" max="38" value="' +
         (settings.piperGoogleSpeaker || 0) + '" style="width:64px"></p>';
     }
     html += '</div>';
-    const voices = DEVICE_VOICES.filter(v => v.lang && v.lang.toLowerCase().indexOf(code) === 0);
+    const seenV = new Set();
+    const voices = DEVICE_VOICES.filter(v => {
+      if (!v.lang || v.lang.toLowerCase().indexOf(code) !== 0) return false;
+      const key = (v.name + '|' + v.lang.toLowerCase().replace(/[-_#].*$/, '')).toLowerCase();
+      if (seenV.has(key)) return false;
+      seenV.add(key);
+      return !(current && v.name === current.name);
+    }).sort((a, b) => (b.localService - a.localService));
     if (voices.length > 1) {
       html += '<div class="voice-pick-list">' + voices.map(v =>
         '<button type="button" class="voice-pick' + (current && v.name === current.name ? ' active' : '') +
@@ -5826,7 +5837,16 @@ async function updateVoicePanel() {
     btn.onclick = () => { const v = PIPER_VOICES.find(x => x.id === btn.dataset.dl); if (v) startPiperDownload(v); };
   });
   p.querySelectorAll('[data-del]').forEach(btn => {
-    btn.onclick = async () => { const v = PIPER_VOICES.find(x => x.id === btn.dataset.del); if (v) { await piperDelete(v); toast(v.name + ' download deleted'); updateVoicePanel(); } };
+    btn.onclick = async () => {
+      const v = PIPER_VOICES.find(x => x.id === btn.dataset.del);
+      if (!v) return;
+      if (!btn.classList.contains('confirm')) {
+        btn.classList.add('confirm'); btn.textContent = 'Delete?';
+        setTimeout(() => { if (btn.isConnected) { btn.classList.remove('confirm'); btn.textContent = '🗑'; } }, 4000);
+        return;
+      }
+      await piperDelete(v); toast(v.name + ' download deleted'); updateVoicePanel();
+    };
   });
   const sp = p.querySelector('#piperSpeaker');
   if (sp) sp.onchange = () => { settings.piperGoogleSpeaker = clamp(parseInt(sp.value, 10) || 0, 0, 38); saveSettings(); };
