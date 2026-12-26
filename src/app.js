@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.13.1';
+const APP_VERSION = '3.13.2';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1828,6 +1828,9 @@ function googleLangTag(code) {
   if (code === 'te') return 'te';
   return 'en-' + regionInfo().region; // region-matched English, e.g. en-IN
 }
+const GOOGLE_TE_SPEAKERS = ['tef_05691','tef_08318','tef_01908','tef_05994','tef_06625','tef_04261','tef_04830','tef_07789','tef_09281','tef_03689','tef_06869','tef_05705','tef_05181','tef_09935','tef_08664','tef_04213','tef_06008','tef_03910','tef_01033','tef_06566','tef_05484','tef_08712','tef_06928','tef_02828','tem_00682','tem_03338','tem_04272','tem_09015','tem_02812','tem_08680','tem_06359','tem_02769','tem_07220','tem_00974','tem_05479','tem_05425','tem_09222','tem_04771','tem_08377'];
+let googleTeOpen = false;
+function googleTeName(i){ return i < 24 ? 'Female voice ' + (i+1) : 'Male voice ' + (i-23); }
 async function piperDownloaded(id) {
   if (piperState.downloaded[id] != null) return piperState.downloaded[id];
   try {
@@ -5792,8 +5795,13 @@ async function updateVoicePanel() {
             '<button type="button" class="voice-del" data-del="' + v.id + '" aria-label="Delete ' + esc(v.name) + ' download" title="Delete download">🗑</button></div>';
         }
       }
-      html += '<p class="set-note">Google Telugu speaker (0–38): <input id="piperSpeaker" type="number" min="0" max="38" value="' +
-        (settings.piperGoogleSpeaker || 0) + '" style="width:64px"></p>';
+      const gsel = settings.piperGoogleSpeaker || 0;
+      html += '<button type="button" class="voice-pick" id="googleTeToggle">' + (googleTeOpen ? '▾' : '▸') + ' Google Telugu voices — selected: ' + esc(googleTeName(gsel)) + '</button>';
+      if (googleTeOpen) {
+        html += GOOGLE_TE_SPEAKERS.map((code2, i) =>
+          '<button type="button" class="voice-pick' + (i === gsel ? ' active' : '') + '" data-gspeaker="' + i + '">' +
+          (i === gsel ? '✓ ' : '') + esc(googleTeName(i)) + ' · ' + esc(code2) + ' · tap to hear</button>').join('');
+      }
     }
     html += '</div>';
     const seenV = new Set();
@@ -5848,8 +5856,21 @@ async function updateVoicePanel() {
       await piperDelete(v); toast(v.name + ' download deleted'); updateVoicePanel();
     };
   });
-  const sp = p.querySelector('#piperSpeaker');
-  if (sp) sp.onchange = () => { settings.piperGoogleSpeaker = clamp(parseInt(sp.value, 10) || 0, 0, 38); saveSettings(); };
+  const gt = p.querySelector('#googleTeToggle');
+  if (gt) gt.onclick = () => { googleTeOpen = !googleTeOpen; updateVoicePanel(); };
+  p.querySelectorAll('[data-gspeaker]').forEach(btn => {
+    btn.onclick = async () => {
+      settings.piperGoogleSpeaker = parseInt(btn.dataset.gspeaker, 10) || 0;
+      settings.voiceChoice = settings.voiceChoice || {};
+      settings.voiceChoice.te = 'piper:google';
+      settings.piperAutoId = 'google';
+      saveSettings(); cancelPrefetch();
+      updateVoicePanel(); renderLangList();
+      const v = PIPER_VOICES.find(x => x.id === 'google');
+      if (v && !(await piperDownloaded(v.id))) { startPiperDownload(v); return; }
+      try { await speakNeural(sample('te'), 'te', { rate: 1 }); } catch (e) { toast('Voice sample could not play — phone voice will read.'); }
+    };
+  });
   p.querySelectorAll('.voice-pick[data-vname]').forEach(btn => {
     btn.onclick = () => {
       const code = btn.dataset.vlang, name = btn.dataset.vname;
