@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.13.7';
+const APP_VERSION = '3.13.8';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -6200,6 +6200,7 @@ async function updateVoicePanel() {
         const v = PIPER_VOICES.find(x => x.id === val.slice(6));
         if (v && !(await piperDownloaded(v.id))) { startPiperDownload(v); return; }
       }
+      if (state.playing) { toast('Voice changed — applies from the next sentence.'); return; }
       try { await speakNeural(sample(code), code, { rate: 1 }); } catch (e) { toast('Voice sample could not play — phone voice will read.'); }
     };
   });
@@ -6230,6 +6231,7 @@ async function updateVoicePanel() {
       updateVoicePanel(); renderLangList();
       const v = PIPER_VOICES.find(x => x.id === 'google');
       if (v && !(await piperDownloaded(v.id))) { startPiperDownload(v); return; }
+      if (state.playing) { toast('Voice changed — applies from the next sentence.'); return; }
       try { await speakNeural(sample('te'), 'te', { rate: 1 }); } catch (e) { toast('Voice sample could not play — phone voice will read.'); }
     };
   });
@@ -6238,8 +6240,9 @@ async function updateVoicePanel() {
       const code = btn.dataset.vlang, name = btn.dataset.vname;
       settings.voicePick = settings.voicePick || {};
       settings.voicePick[code] = name;
-      saveSettings();
+      saveSettings(); cancelPrefetch();
       updateVoicePanel(); renderLangList();
+      if (state.playing) { toast('Voice changed — applies from the next sentence.'); return; }
       try {
         speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(sample(code));
@@ -6375,7 +6378,9 @@ function wire() {
     if (popOpen && now - exitShownAt > 600) { doExit(); return; }
     if (now - lastBackAt < 400) return;
     lastBackAt = now;
-    const drawer = $('#drawer'), sheet = document.querySelector('.sheet:not(.hidden)');
+    const drawer = $('#drawer');
+    const openSheets = document.querySelectorAll('.sheet:not(.hidden)');
+    const sheet = openSheets.length ? openSheets[openSheets.length - 1] : null;
     if (drawer && drawer.classList.contains('open')) { closeDrawer('back'); return; }
     if (sheet && sheet.id !== 'exitPopup') { sheet.classList.add('hidden'); return; }
     if (!$('#reader').classList.contains('hidden')) { goLibraryKeepPlaying(); return; }
@@ -6486,7 +6491,14 @@ function wire() {
   $('#btnBackup').onclick = backupLibrary;
   $('#btnRestore').onclick = () => $('#restoreInput').click();
   $('#btnStorage').onclick = () => { const p = $('#storagePanel'); p.classList.contains('hidden') ? renderStoragePanel() : p.classList.add('hidden'); };
-  $('#btnVoiceSetup').onclick = () => { updateVoicePanel(); $('#voiceSheet').classList.remove('hidden'); };
+  /* v3.13.8: Voices reachable DURING reading too — reader gear Settings
+     (Read aloud section) and reader ⋮ menu open the SAME voiceSheet.
+     It stacks above settingsSheet (later in DOM, same z-index); closing
+     it returns to reader/settings with place + playback untouched. */
+  function openVoices() { updateVoicePanel(); $('#voiceSheet').classList.remove('hidden'); }
+  $('#btnVoiceSetup').onclick = openVoices;
+  const bvs = $('#btnVoicesFromSettings'); if (bvs) bvs.onclick = openVoices;
+  const mv = $('#menuVoices'); if (mv) mv.onclick = () => { $('#readerMenu').classList.add('hidden'); openVoices(); };
   $('#btnVoiceClose').onclick = () => $('#voiceSheet').classList.add('hidden');
   $('#voiceSheet').addEventListener('click', ev => { if (ev.target.id === 'voiceSheet') ev.target.classList.add('hidden'); });
   $('#btnLanguages').onclick = () => { renderLangList(); $('#langSheet').classList.remove('hidden'); };
@@ -6576,6 +6588,8 @@ function wire() {
       // EVERY Escape even when the drawer was already closed, logging
       // phantom closes. No behaviour change: a closed drawer stays closed.
       if ($('#drawer').classList.contains('open')) closeDrawer('escape');
+      const vs = $('#voiceSheet');
+      if (vs && !vs.classList.contains('hidden')) { vs.classList.add('hidden'); return; }
       $('#settingsSheet').classList.add('hidden'); const rm = $('#readerMenu'); if (rm) rm.classList.add('hidden'); return;
     }
     if ($('#reader').classList.contains('hidden')) return;
