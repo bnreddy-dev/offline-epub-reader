@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.13.4';
+const APP_VERSION = '3.13.5';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1706,8 +1706,12 @@ async function synthesizeGoogle(clean, lang, opts) {
     const key = gtSentenceKey(opts.keyChapter != null ? opts.keyChapter : state.currentChapter, opts.keyIdx != null ? opts.keyIdx : state.sentenceIndex) + '::c' + i;
     return { slot: gtAudioFor(key, googleTtsUrl(c, lang)), text: c, duration: gtEstimateSec(c) };
   });
-  await Promise.all(parts.map(part => gtPrepare(part.slot.key, part.text, lang).catch(() => false)));
+  const prepared = await Promise.all(parts.map(part => gtPrepare(part.slot.key, part.text, lang).catch(() => false)));
   if (opts.cancelled && opts.cancelled()) throw new Error('cancelled');
+  // v3.13.5: a clip whose audio never buffered is NOT a natural clip —
+  // signal failure so routing falls to Piper/device instead of the
+  // caller guessing from readyState (which rejected good clips too).
+  if (!prepared.some(Boolean)) throw new Error('google-audio-unavailable');
   const duration = parts.reduce((a, p) => a + p.duration, 0);
   return { format: 'gt', parts, duration };
 }
@@ -1832,7 +1836,9 @@ const GOOGLE_TE_SPEAKERS = ['tef_05691','tef_08318','tef_01908','tef_05994','tef
 let googleTeOpen = false;
 function googleTeName(i){ return i < 24 ? 'Female voice ' + (i+1) : 'Male voice ' + (i-23); }
 async function piperDownloaded(id) {
-  if (piperState.downloaded[id] != null) return piperState.downloaded[id];
+  // v3.13.5: only cache TRUE — a cached false (checked before the
+  // download landed) made offline routing skip a downloaded voice.
+  if (piperState.downloaded[id]) return true;
   try {
     const cache = await caches.open(PIPER_CACHE);
     const v = PIPER_VOICES.find(x => x.id === id);
@@ -2001,6 +2007,29 @@ function deviceClip(clean, lang) {
 function raceBudget(promise, ms) {
   return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('budget')), ms))]);
 }
+async function downloadedPiperFor(code, preferredId) {
+  // v3.13.5: ANY downloaded Piper voice for the language counts in Auto
+  // (preferred/piperAutoId first) — before, Auto offline skipped Piper
+  // entirely when piperAutoId was unset and went straight to device.
+  const order = [];
+  if (preferredId) order.push(preferredId);
+  if (settings.piperAutoId && order.indexOf(settings.piperAutoId) < 0) order.push(settings.piperAutoId);
+  for (const v of PIPER_VOICES) if (v.lang === code && order.indexOf(v.id) < 0) order.push(v.id);
+  for (const id of order) {
+    const voice = PIPER_VOICES.find(v => v.id === id && v.lang === code);
+    if (voice && await piperDownloaded(voice.id)) return voice;
+  }
+  return null;
+}
+/* v3.13.5 routing (user 2026-12-26) — first sentence must use the
+   right voice, not device fallback:
+     Auto online   : natural (Google cached) -> Piper downloaded -> device
+     Auto offline  : Piper downloaded -> device
+     Explicit piper/google/device choices are always honored first,
+     with the same fallbacks only when that voice is impossible.
+   Foreground (first sentence after Play) waits up to ~2.5s with a
+   Preparing indicator; background prefetch waits fully. Never stuck:
+   budget expiry falls back and says so via opts.onFallback. */
 async function synthesizeNeural(text, lang, opts) {
   opts = opts || {};
   const clean = sanitizeForSpeech(text, lang);
@@ -2009,30 +2038,40 @@ async function synthesizeNeural(text, lang, opts) {
   const choice = voiceChoiceFor(code);
   const dev = () => deviceClip(clean, lang);
   const budget = opts.background ? 0 : 2500;
-  if (choice === 'device') { const d = dev(); if (d) return d; }
-  const piperId = choice.indexOf('piper:') === 0 ? choice.slice(6)
-    : (choice === 'auto' && code === 'te' && settings.piperAutoId ? settings.piperAutoId : '');
-  if (piperId) {
-    const voice = PIPER_VOICES.find(v => v.id === piperId && v.lang === code);
-    if (voice && await piperDownloaded(voice.id)) {
-      try {
-        const p = piperSynth(voice, clean, opts.rate || 1);
-        return budget ? await raceBudget(p, budget) : await p;
-      } catch (e) {}
-      const d = dev(); if (d) return d;
+  if (choice === 'device') { const d = dev(); if (d) { d.engine = 'device'; return d; } throw new Error('no-device-voice'); }
+  const explicitPiper = choice.indexOf('piper:') === 0 ? choice.slice(6) : '';
+  const tryPiper = async () => {
+    const voice = await downloadedPiperFor(code, explicitPiper);
+    if (!voice) return null;
+    const p = piperSynth(voice, clean, opts.rate || 1);
+    // v3.13.5: explicit Piper choice + model present = Piper reads,
+    // online or offline; wait for synth (Preparing shows), device
+    // only on a real synth failure, never on budget expiry.
+    const clip = (budget && !explicitPiper) ? await raceBudget(p, budget) : await p;
+    clip.engine = 'piper:' + voice.id;
+    return clip;
+  };
+  const tryGoogle = async () => {
+    const p = synthesizeGoogle(clean, lang, opts);
+    const clip = budget ? await raceBudget(p, budget) : await p;
+    clip.engine = 'google';
+    return clip;
+  };
+  const order = explicitPiper ? ['piper', 'google', 'device']
+    : choice === 'google' ? ['google', 'piper', 'device']
+    : netOnline() ? ['google', 'piper', 'device']
+    : ['piper', 'device'];
+  for (const step of order) {
+    if (step === 'device') {
+      const d = dev();
+      if (d) { d.engine = 'device'; if (opts.onFallback) opts.onFallback(); return d; }
+      continue;
     }
-  }
-  if (choice !== 'device' && netOnline()) {
+    if (step === 'google' && !netOnline()) continue;
     try {
-      const p = synthesizeGoogle(clean, lang, opts);
-      const clip = budget ? await raceBudget(p, 4000) : await p;
-      if (clip && clip.parts && clip.parts.some(part => part.slot.el.readyState >= 3 && part.slot.el.duration > 0)) return clip;
-      if (clip && !budget) return clip;
-    } catch (e) {}
-  }
-  const d = dev(); if (d) return d;
-  if (choice !== 'device') {
-    try { return await synthesizeGoogle(clean, lang, opts); } catch (e) {}
+      const clip = step === 'piper' ? await tryPiper() : await tryGoogle();
+      if (clip) return clip;
+    } catch (e) { /* next in priority order */ }
   }
   throw new Error('no-device-voice');
 }
@@ -2150,7 +2189,36 @@ function cancelPrefetch() {
   NEURAL.prefetchToken++;
   NEURAL.prefetch.clear();
 }
-async function prefetchFrom(startIdx) {
+/* v3.13.5: warm the RIGHT voice at app/book open and on online/offline
+   switch, so the first sentence is natural/Piper, not device fallback.
+   Online Auto/natural: prefetch first sentences (Google audio buffers).
+   Offline / explicit Piper: load downloaded Piper model + synth first
+   sentences into the prefetch map. Background only, never blocks UI. */
+let voiceWarmToken = 0;
+async function warmVoiceForBook() {
+  if (!state.meta || !state.sentences || !state.sentences.length) {
+    // app open, no book yet: load downloaded Piper model in background
+    try {
+      const v = await downloadedPiperFor('te', '');
+      if (v && voiceChoiceFor('te') !== 'device') piperEnsureLoaded(v).catch(() => {});
+    } catch (e) {}
+    return;
+  }
+  const my = ++voiceWarmToken;
+  const code = langCode(state.meta.language);
+  const choice = voiceChoiceFor(code);
+  if (choice === 'device') return;
+  try {
+    if (choice.indexOf('piper:') === 0 || !netOnline() || choice === 'auto') {
+      const v = await downloadedPiperFor(code, choice.indexOf('piper:') === 0 ? choice.slice(6) : '');
+      if (v && my === voiceWarmToken) piperEnsureLoaded(v).catch(() => {});
+    }
+  } catch (e) {}
+  if (my !== voiceWarmToken) return;
+  const start = state.playing ? state.sentenceIndex + 1 : state.sentenceIndex;
+  prefetchFrom(start, true).catch(() => {});
+}
+async function prefetchFrom(startIdx, warm) {
   const myToken = NEURAL.prefetchToken;
   const chapter = state.currentChapter;
   const lang = state.meta ? state.meta.language : 'en';
@@ -2163,7 +2231,7 @@ async function prefetchFrom(startIdx) {
   for (let k = 0; k < ahead; k++) {
     const idx = startIdx + k;
     if (idx >= state.sentences.length) break;
-    if (myToken !== NEURAL.prefetchToken || chapter !== state.currentChapter || !state.playing) return;
+    if (myToken !== NEURAL.prefetchToken || chapter !== state.currentChapter || (!state.playing && !warm)) return;
     const s = state.sentences[idx];
     if (!s || s.image) continue;
     if (langCode(lang) === 'te' || langCode(lang) === 'hi') {
@@ -2177,7 +2245,7 @@ async function prefetchFrom(startIdx) {
       const cancelled = () => myToken !== NEURAL.prefetchToken || chapter !== state.currentChapter;
       const p = synthesizeNeural(s.text, lang, { rate, cancelled, keyIdx: idx, keyChapter: chapter, background: true });
       NEURAL.prefetch.set(key, p);
-      jobs.push(p.then(res => { if (!cancelled() && state.playing) NEURAL.prefetch.set(key, res); }).catch(() => { NEURAL.prefetch.delete(key); }));
+      jobs.push(p.then(res => { if (!cancelled() && (state.playing || warm)) NEURAL.prefetch.set(key, res); }).catch(() => { NEURAL.prefetch.delete(key); }));
       continue;
     }
     const key = prefetchKey(chapter, idx);
@@ -2185,7 +2253,7 @@ async function prefetchFrom(startIdx) {
     const cancelled = () => myToken !== NEURAL.prefetchToken || chapter !== state.currentChapter;
     const p = synthesizeNeural(s.text, lang, { rate, cancelled, keyIdx: idx, keyChapter: chapter, background: true });
     NEURAL.prefetch.set(key, p);
-    jobs.push(p.then(res => { if (!cancelled() && state.playing) NEURAL.prefetch.set(key, res); }).catch(() => { NEURAL.prefetch.delete(key); }));
+    jobs.push(p.then(res => { if (!cancelled() && (state.playing || warm)) NEURAL.prefetch.set(key, res); }).catch(() => { NEURAL.prefetch.delete(key); }));
   }
   await Promise.all(jobs);
 }
@@ -3066,6 +3134,7 @@ window.addEventListener('online', () => {
   updateNetUI();
   cancelPrefetch(); // next sentence re-routes to natural online voice (Auto)
   toast('Online — natural voice');
+  warmVoiceForBook(); // buffer natural audio for upcoming sentences now
   if (!netResumeArmed || !state.meta) return;
   netResumeArmed = false;
   prepareVoiceForBook();
@@ -3073,8 +3142,11 @@ window.addEventListener('online', () => {
 });
 window.addEventListener('offline', () => {
   updateNetUI();
-  cancelPrefetch(); // next sentence re-routes to device/downloaded voice
-  toast('Offline — phone voice');
+  cancelPrefetch(); // next sentence re-routes to downloaded Piper first
+  downloadedPiperFor(state.meta ? langCode(state.meta.language) : 'te', '')
+    .then(v => toast(v ? 'Offline — downloaded voice (' + v.name + ')' : 'Offline — phone voice'))
+    .catch(() => toast('Offline — phone voice'));
+  warmVoiceForBook(); // load Piper + synth upcoming sentences offline
 });
 function langDisplayName(code) {
   return code === 'te' ? 'Telugu' : code === 'hi' ? 'Hindi' : 'English';
@@ -3087,12 +3159,12 @@ async function prepareVoiceForBook() {
   VOICE_PREP.running = true;
   // v3.10.4: device voice only — ready instantly when the phone has
   // a voice for this language; honest guidance when it does not.
+  warmVoiceForBook(); // v3.13.5: right voice warm at book open (online natural / offline Piper)
   if (deviceVoiceFor(lang)) {
     saveLangDlState(Object.assign({}, langDlState(), { [lang]: 'downloaded' }));
     VOICE_PREP.warmedChapters = new Set();
     for (let ci = 0; ci < state.chapters.length; ci++) VOICE_PREP.warmedChapters.add(ci);
     renderLangList(); updateCacheInfo();
-    toast('Voice ready');
     VOICE_PREP.running = false;
     return;
   }
@@ -4562,6 +4634,15 @@ async function speakCurrent() {
     if (!(DL.active && DL.label.indexOf('Downloading') === 0)) setDlProgress('Preparing Hindi voice…', 0, 100);
   }
   const rate = effectiveRate();
+  // v3.13.5: first sentence after Play — brief Preparing state while
+  // natural/Piper finishes (budget ~2.5s in synthesizeNeural), instead
+  // of instant device voice. Prefetched clip = no indicator.
+  const isFirst = !!NEURAL.firstSentencePending;
+  NEURAL.firstSentencePending = false;
+  if (isFirst && !NEURAL.prefetch.get(key) && voiceChoiceFor(langCode(lang)) !== 'device') {
+    setNeuralStatus('Preparing voice…', langCode(lang));
+    if (!(DL.active && DL.label.indexOf('Downloading') === 0)) setDlProgress('Preparing voice…', 0, 100);
+  }
   if (NARR_TIMING.chapter !== state.currentChapter || (state.sentenceIndex === 0 && NARR_TIMING.sentences > 0)) narrTimingReset(state.currentChapter);
   let res = null;
   try {
@@ -4576,7 +4657,7 @@ async function speakCurrent() {
       // silence per sentence, and a second Play press just paused the
       // first attempt. Now it fails after 45 s like the prefetched path,
       // so the narration skips the sentence instead of freezing.
-      res = await withTimeout(synthesizeNeural(s.text, lang, { rate, cancelled: () => !narrAlive(myNarr) }), synthTimeoutFor(s.text), 'direct sentence');
+      res = await withTimeout(synthesizeNeural(s.text, lang, { rate, first: isFirst, cancelled: () => !narrAlive(myNarr), onFallback: () => { if (isFirst) setNeuralStatus('Phone voice for this line — natural voice preparing…', langCode(lang)); } }), synthTimeoutFor(s.text), 'direct sentence');
     }
   } catch (err) {
     if (!narrAlive(myNarr)) return;
@@ -4881,6 +4962,7 @@ function playNarration() {
   if (!state.meta || !state.sentences.length) return;
   if (state.playing) { pauseNarration(); return; }
   NEURAL.narrationToken++;
+  NEURAL.firstSentencePending = true;
   NEURAL.consecFail = 0;
   NEURAL.slowRetries = 0;
   state.playing = true;
@@ -6018,7 +6100,7 @@ async function updateVoicePanel() {
   const reg = regionInfo();
   const status = NEURAL.status ? '<p class="voice-status">' + esc(NEURAL.status) + '</p>' : '';
   let html = '<h3>Voices</h3>' +
-    '<p>Online, a natural voice reads. Offline, your phone voice always reads — playback never waits for a download.</p>' +
+    '<p>Auto: online, a natural voice reads; offline, your downloaded voice reads first, phone voice only if needed.</p>' +
     '<p>Region: <b>' + esc(reg.region) + '</b> (from timezone ' + esc(reg.tz || '—') + '). English uses ' + esc(googleLangTag('en')) + '.</p>';
   for (const [code, label] of [['en', 'English'], ['hi', 'Hindi'], ['te', 'Telugu']]) {
     const choice = voiceChoiceFor(code);
@@ -6026,7 +6108,7 @@ async function updateVoicePanel() {
     html += '<p><b>' + label + '</b></p><div class="voice-pick-list">';
     const opt = (val, text) => '<button type="button" class="voice-pick' + (choice === val ? ' active' : '') +
       '" data-choice-lang="' + code + '" data-choice="' + val + '">' + (choice === val ? '✓ ' : '') + esc(text) + '</button>';
-    html += opt('auto', 'Auto — natural online, phone voice offline');
+    html += opt('auto', 'Auto — natural online, downloaded voice offline');
     html += opt('google', 'Natural online voice' + (code === 'en' ? ' (' + googleLangTag(code) + ')' : '') + ' · Online');
     html += opt('device', 'Phone voice' + (current ? ': ' + current.name : ' (none yet)') + ' · Offline');
     if (code === 'te') {
@@ -6895,7 +6977,7 @@ async function hardRefreshCore() {
   try {
     if (window.caches) {
       const names = await caches.keys();
-      await Promise.all(names.filter(n => n !== BOOK_CACHE && n !== PIPER_CACHE).map(n => caches.delete(n)));
+      await Promise.all(names.filter(n => n !== BOOK_CACHE && n !== PIPER_CACHE && n !== 'cdn-v1').map(n => caches.delete(n)));
     }
   } catch (e) {}
   try { localStorage.removeItem('epubreader.updatePopupShownFor'); } catch (e) {}
@@ -6921,7 +7003,7 @@ async function clearAppCaches() {
   try {
     if (window.caches) {
       const names = await caches.keys();
-      await Promise.all(names.filter(n => n !== BOOK_CACHE && n !== PIPER_CACHE).map(n => caches.delete(n)));
+      await Promise.all(names.filter(n => n !== BOOK_CACHE && n !== PIPER_CACHE && n !== 'cdn-v1').map(n => caches.delete(n)));
     }
     saveLangDlState({});
     cancelPrefetch();
@@ -7035,6 +7117,7 @@ async function init() {
     }
   } catch (e) {}
   refreshDeviceVoices();
+  warmVoiceForBook(); // v3.13.5: app open — detect online/offline, warm right voice
   try { if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => { refreshDeviceVoices(); renderLangList(); }; } catch (e) {}
   window.addEventListener('error', (ev) => {
     try {
@@ -7072,7 +7155,7 @@ async function init() {
   window.__reader = {
     state, settings,
     openEpub, openPdf, handleFile, loadChapter, playNarration, pauseNarration,
-    showPage, nextSentence, prevSentence, buildSentenceSpans,
+    showPage, nextSentence, prevSentence, buildSentenceSpans, synthesizeNeural, warmVoiceForBook, downloadedPiperFor, piperSynth, piperEnsureLoaded, PIPER_VOICES, piperDownloaded,
     version: APP_VERSION
   };
 }
