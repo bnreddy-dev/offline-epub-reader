@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.13.3';
+const APP_VERSION = '3.13.4';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1144,7 +1144,7 @@ async function warmEnglishChapter(chIdx, token) {
     while (state.playing && token === VOICE_PREP.token) await sleep(2000); // v3.9.9: never compete with live playback
     const sn = sentences[i];
     if (!sn || sn.image) continue;
-    const clean = stripEmojiForSpeech(sn.text || '');
+    const clean = sanitizeForSpeech(sn.text || '', 'en');
     if (!hasSpeakable(clean)) continue;
     const rate = rateFor(sn);
     if (await kokoroAudioCached(clean, voice, rate)) continue;
@@ -2248,16 +2248,23 @@ function normaliseLang(raw) {
 /* ---------------- sentence splitting (Telugu danda + English + Hindi) ---------------- */
 function splitSentences(text) {
   if (!text) return [];
-  const clean = String(text).replace(/\s+/g, ' ').trim();
+  // v3.13.4: never split on decimal (3.5), abbreviation (Dr. / etc.) or
+  // initial (A. B.) dots — protect them, split, restore.
+  let clean = String(text).replace(/\s+/g, ' ').trim();
   if (!clean) return [];
+  const DOT = '\u0001';
+  clean = clean
+    .replace(/(\d)\.(\d)/g, '$1' + DOT + '$2')
+    .replace(/\b(Dr|Mr|Mrs|Ms|Prof|St|etc|vs|approx|fig|no)\./gi, '$1' + DOT)
+    .replace(/\b([A-Za-z])\.(?=\s*[A-Z])/g, '$1' + DOT);
   const re = /[^.!?।…]+(?:[.!?।…]+["'”’)\]]*)?/g;
   const out = [];
   let m;
   while ((m = re.exec(clean)) !== null) {
-    const s = m[0].trim();
+    const s = m[0].split(DOT).join('.').trim();
     if (s) out.push(s);
   }
-  return out.length ? out : [clean];
+  return out.length ? out : [clean.split(DOT).join('.')];
 }
 function isDialogue(s) { return /^["'“‘]/.test(s.trim()) || /["'“”]/.test(s.trim().slice(0, 3)); }
 function sentenceMood(s, chapterMood, prevLen) {
@@ -2268,39 +2275,251 @@ function isReveal(s, prevLen) {
   return prevLen > 120 && s.length < 40;
 }
 
-/* ---------------- text preparation before speaking (spec §5.5) ---------------- */
+/* ---------------- narration text normalization (v3.13.4) ----------------
+   Display text is never changed. Before ANY engine (Piper / Google /
+   device) the spoken text is normalized so the voice knows HOW to read:
+   "జాగ్రత్తగా రా. 11:17" -> "జాగ్రత్తగా రా. పదకొండు పదిహేడు",
+   "అధ్యాయం 2" -> "అధ్యాయం రెండు" (one phrase), 50% -> యాభై శాతం,
+   ₹500 -> ఐదు వందల రూపాయలు. Telugu / Hindi / English. */
 function prepForSpeech(text, lang) {
   let s = String(text || '');
   s = s.replace(/\[image\]/gi, ' ');
   s = s.replace(/\[\d+\]/g, ' ');
   s = s.replace(/\s+/g, ' ').trim();
-  if (langCode(lang) === 'en') {
-    s = s.replace(/\bDr\./g, 'Doctor').replace(/\bMr\./g, 'Mister').replace(/\bMrs\./g, 'Missus').replace(/\bSt\./g, 'Saint');
-  }
   return s;
 }
-const TE_DIGITS = ['సున్నా', 'ఒకటి', 'రెండు', 'మూడు', 'నాలుగు', 'ఐదు', 'ఆరు', 'ఏడు', 'ఎనిమిది', 'తొమ్మిది'];
-const TE_TENS = { 10: 'పది', 11: 'పదకొండు', 12: 'పన్నెండు', 13: 'పదమూడు', 14: 'పద్నాలుగు', 15: 'పదిహేను', 16: 'పదహారు', 17: 'పదిహేడు', 18: 'పద్దెనిమిది', 19: 'పందొమ్మిది', 20: 'ఇరవై', 30: 'ముప్పై', 40: 'నలభై', 50: 'యాభై', 60: 'అరవై' };
-function teNumber(n) {
-  if (n < 10) return TE_DIGITS[n];
-  if (TE_TENS[n]) return TE_TENS[n];
+const TE_ONES = ['సున్నా','ఒకటి','రెండు','మూడు','నాలుగు','ఐదు','ఆరు','ఏడు','ఎనిమిది','తొమ్మిది','పది','పదకొండు','పన్నెండు','పదమూడు','పద్నాలుగు','పదిహేను','పదహారు','పదిహేడు','పద్దెనిమిది','పందొమ్మిది'];
+const TE_TENSW = {20:'ఇరవై',30:'ముప్పై',40:'నలభై',50:'యాభై',60:'అరవై',70:'డెబ్బై',80:'ఎనభై',90:'తొంభై'};
+function teBelow100(n) {
+  if (n < 20) return TE_ONES[n];
   const t = Math.floor(n / 10) * 10, o = n % 10;
-  return (TE_TENS[t] || String(t)) + (o ? ' ' + TE_DIGITS[o] : '');
+  return TE_TENSW[t] + (o ? ' ' + TE_ONES[o] : '');
 }
-function teTime(h, m) {
-  let out = teNumber(h) + ' గంటల';
-  if (m) out += ' ' + teNumber(m) + ' నిమిషాలు';
-  return out;
+function teNumber(n) {
+  n = Math.floor(Math.abs(n));
+  if (n < 100) return teBelow100(n);
+  const parts = [];
+  const crore = Math.floor(n / 10000000); n %= 10000000;
+  const lakh = Math.floor(n / 100000); n %= 100000;
+  const thou = Math.floor(n / 1000); n %= 1000;
+  const hund = Math.floor(n / 100); const rest = n % 100;
+  if (crore) parts.push((crore === 1 ? 'ఒక' : teBelow100(crore)) + ' కోటి' + (crore > 1 ? 'లు' : ''));
+  if (lakh) parts.push((lakh === 1 ? 'ఒక' : teBelow100(lakh)) + ' లక్ష' + (lakh > 1 ? 'లు' : ''));
+  if (thou) parts.push(thou === 1 ? ((hund || rest) ? 'వెయ్యి' : 'వెయ్యి') : teBelow100(thou) + ((hund || rest) ? ' వేల' : ' వేలు'));
+  if (hund) parts.push(hund === 1 ? (rest ? 'నూట' : 'వంద') : teBelow100(hund) + (rest ? ' వందల' : ' వందలు'));
+  if (rest) parts.push(teBelow100(rest));
+  return parts.join(' ');
+}
+const HI_ONES = ['शून्य','एक','दो','तीन','चार','पाँच','छह','सात','आठ','नौ','दस','ग्यारह','बारह','तेरह','चौदह','पंद्रह','सोलह','सत्रह','अठारह','उन्नीस','बीस','इक्कीस','बाईस','तेईस','चौबीस','पच्चीस','छब्बीस','सत्ताईस','अट्ठाईस','उनतीस','तीस','इकतीस','बत्तीस','तैंतीस','चौंतीस','पैंतीस','छत्तीस','सैंतीस','अड़तीस','उनतालीस','चालीस','इकतालीस','बयालीस','तैंतालीस','चवालीस','पैंतालीस','छियालीस','सैंतालीस','अड़तालीस','उनचास','पचास','इक्यावन','बावन','तिरपन','चौवन','पचपन','छप्पन','सत्तावन','अट्ठावन','उनसठ','साठ','इकसठ','बासठ','तिरसठ','चौंसठ','पैंसठ','छियासठ','सड़सठ','अड़सठ','उनहत्तर','सत्तर','इकहत्तर','बहत्तर','तिहत्तर','चौहत्तर','पचहत्तर','छिहत्तर','सतहत्तर','अठहत्तर','उनासी','अस्सी','इक्यासी','बयासी','तिरासी','चौरासी','पचासी','छियासी','सत्तासी','अट्ठासी','नवासी','नब्बे','इक्यानवे','बानवे','तिरानवे','चौरानवे','पचानवे','छियानवे','सत्तानवे','अट्ठानवे','निन्यानवे'];
+function hiNumber(n) {
+  n = Math.floor(Math.abs(n));
+  if (n < 100) return HI_ONES[n];
+  const parts = [];
+  const crore = Math.floor(n / 10000000); n %= 10000000;
+  const lakh = Math.floor(n / 100000); n %= 100000;
+  const thou = Math.floor(n / 1000); n %= 1000;
+  const hund = Math.floor(n / 100); const rest = n % 100;
+  if (crore) parts.push(hiNumber(crore) + ' करोड़');
+  if (lakh) parts.push(HI_ONES[lakh] + ' लाख');
+  if (thou) parts.push(HI_ONES[thou] + ' हज़ार');
+  if (hund) parts.push(HI_ONES[hund] + ' सौ');
+  if (rest) parts.push(HI_ONES[rest]);
+  return parts.join(' ');
+}
+const EN_ONES = ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen','nineteen'];
+const EN_TENSW = {20:'twenty',30:'thirty',40:'forty',50:'fifty',60:'sixty',70:'seventy',80:'eighty',90:'ninety'};
+function enBelow1000(n) {
+  const parts = [];
+  const hund = Math.floor(n / 100), rest = n % 100;
+  if (hund) parts.push(EN_ONES[hund] + ' hundred');
+  if (rest) {
+    if (rest < 20) parts.push(EN_ONES[rest]);
+    else { const t = Math.floor(rest / 10) * 10, o = rest % 10; parts.push(EN_TENSW[t] + (o ? '-' + EN_ONES[o] : '')); }
+  }
+  return parts.join(' ');
+}
+function enNumber(n) {
+  n = Math.floor(Math.abs(n));
+  if (n < 1000) return enBelow1000(n) || 'zero';
+  const parts = [];
+  const scales = [[1000000000,'billion'],[1000000,'million'],[1000,'thousand']];
+  for (const [v, name] of scales) {
+    const q = Math.floor(n / v);
+    if (q) { parts.push(enBelow1000(q) + ' ' + name); n %= v; }
+  }
+  if (n) parts.push(enBelow1000(n));
+  return parts.join(' ');
+}
+function numWords(n, code) { return code === 'te' ? teNumber(n) : code === 'hi' ? hiNumber(n) : enNumber(n); }
+function digitWords(str, code) {
+  return String(str).split('').map(d => /\d/.test(d) ? numWords(parseInt(d, 10), code) : d).join(' ');
+}
+const ORDINAL = {
+  te: ['','మొదటి','రెండవ','మూడవ','నాల్గవ','ఐదవ','ఆరవ','ఏడవ','ఎనిమిదవ','తొమ్మిదవ','పదవ'],
+  hi: ['','पहला','दूसरा','तीसरा','चौथा','पाँचवाँ','छठा','सातवाँ','आठवाँ','नौवाँ','दसवाँ'],
+  en: ['','first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth']
+};
+function ordinalWords(n, code) {
+  if (ORDINAL[code] && ORDINAL[code][n]) return ORDINAL[code][n];
+  if (code === 'te') return teNumber(n) + 'వ';
+  if (code === 'hi') return hiNumber(n) + 'वाँ';
+  const w = enNumber(n);
+  return w.replace(/(one|two|three|five|eight|nine|twelve)$/, m => ({one:'first',two:'second',three:'third',five:'fifth',eight:'eighth',nine:'ninth',twelve:'twelfth'})[m])
+          .replace(/y$/, 'ieth') + (/y$/.test(w) || /(one|two|three|five|eight|nine|twelve)$/.test(w) ? '' : 'th');
+}
+function timeWords(h, m, code, ampm) {
+  h = parseInt(h, 10); m = parseInt(m, 10);
+  let suffix = '';
+  if (ampm) {
+    const pm = /p/i.test(ampm);
+    if (code === 'te') suffix = pm ? ' సాయంత్రం' : ' ఉదయం';
+    else if (code === 'hi') suffix = pm ? ' शाम' : ' सुबह';
+    else suffix = pm ? ' PM' : ' AM';
+  }
+  if (code === 'te') return teNumber(h) + (m ? ' ' + teNumber(m) : ' గంటలు') + suffix;
+  if (code === 'hi') return hiNumber(h) + (m ? ' ' + hiNumber(m) : ' बजे') + suffix;
+  return enNumber(h) + (m ? (m < 10 ? ' oh ' + enNumber(m) : ' ' + enNumber(m)) : " o'clock") + suffix;
+}
+const MONTHS = {
+  en: ['January','February','March','April','May','June','July','August','September','October','November','December'],
+  te: ['జనవరి','ఫిబ్రవరి','మార్చి','ఏప్రిల్','మే','జూన్','జూలై','ఆగస్టు','సెప్టెంబర్','అక్టోబర్','నవంబర్','డిసెంబర్'],
+  hi: ['जनवरी','फरवरी','मार्च','अप्रैल','मई','जून','जुलाई','अगस्त','सितंबर','अक्टूबर','नवंबर','दिसंबर']
+};
+function yearWords(y, code) {
+  y = parseInt(y, 10);
+  if (code === 'en' && y >= 1100 && y <= 2099) {
+    const hi = Math.floor(y / 100), lo = y % 100;
+    if (lo === 0) return enNumber(hi) + ' hundred';
+    if (lo < 10) return enNumber(hi) + ' oh ' + enNumber(lo);
+    return enNumber(hi) + ' ' + enNumber(lo);
+  }
+  return numWords(y, code);
+}
+function dateWords(d, mo, y, code) {
+  const mon = MONTHS[code][mo - 1] || '';
+  if (code === 'en') return mon + ' ' + ordinalWords(d, 'en') + ', ' + yearWords(y, 'en');
+  return numWords(d, code) + ' ' + mon + ' ' + yearWords(y, code);
+}
+function normalizeForSpeech(text, lang) {
+  const code = langCode(lang) || 'en';
+  let s = ' ' + String(text || '') + ' ';
+  s = s.replace(/\[image\]/gi, ' ').replace(/\[\d+\]/g, ' ');
+  // URLs / emails / footnote markers: skipped gracefully, never spelled out
+  s = s.replace(/https?:\/\/\S+|www\.\S+/gi, ' ');
+  s = s.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, ' ');
+  s = s.replace(/[\u00b9\u00b2\u00b3\u2070-\u2079\u2020\u2021]/g, ' ');
+  // native digits (Telugu ౦-౯ / Devanagari ०-९) -> ASCII for all rules below
+  s = s.replace(/[\u0c66-\u0c6f]/g, d => String(d.charCodeAt(0) - 0x0c66));
+  s = s.replace(/[\u0966-\u096f]/g, d => String(d.charCodeAt(0) - 0x0966));
+  s = s.replace(/([A-Za-z\u0c00-\u0c7f\u0900-\u097f])-([A-Za-z\u0c00-\u0c7f\u0900-\u097f])/g, '$1 $2');
+  // abbreviations first (their dots must not end sentences or numbers)
+  const ABBR = code === 'te'
+    ? [[/\bDr\./g,'డాక్టర్'],[/\bMr\./g,'మిస్టర్'],[/\bMrs\./g,'మిసెస్'],[/\bMs\./g,'మిస్'],[/\bProf\./g,'ప్రొఫెసర్'],[/\betc\./gi,'మొదలైనవి'],[/\be\.g\./gi,'ఉదాహరణకు'],[/\bi\.e\./gi,'అంటే'],[/\bvs\./gi,'వర్సెస్']]
+    : code === 'hi'
+    ? [[/\bDr\./g,'डॉक्टर'],[/\bMr\./g,'मिस्टर'],[/\bMrs\./g,'मिसेज़'],[/\bMs\./g,'मिस'],[/\bProf\./g,'प्रोफेसर'],[/\betc\./gi,'आदि'],[/\be\.g\./gi,'उदाहरण के लिए'],[/\bi\.e\./gi,'अर्थात'],[/\bvs\./gi,'बनाम']]
+    : [[/\bDr\./g,'Doctor'],[/\bMr\./g,'Mister'],[/\bMrs\./g,'Missus'],[/\bMs\./g,'Miss'],[/\bProf\./g,'Professor'],[/\bSt\./g,'Saint'],[/\betc\./gi,'etcetera'],[/\be\.g\./gi,'for example'],[/\bi\.e\./gi,'that is'],[/\bvs\./gi,'versus']];
+  for (const [re, w] of ABBR) s = s.replace(re, w);
+  // dates: 2026-12-26 / 26/12/2026 / 26-12-2026 / 26 Dec 2026 / December 26, 2026
+  const MONRE = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
+  const monIdx = name => ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(name.slice(0, 3).toLowerCase()) + 1;
+  s = s.replace(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g, (m, y, mo, d) => dateWords(+d, +mo, +y, code));
+  s = s.replace(/\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\b/g, (m, d, mo, y) => (+mo <= 12 && +d <= 31) ? dateWords(+d, +mo, +y, code) : m);
+  s = s.replace(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(' + MONRE + ')\\.?\\s+(\\d{4})\\b', 'gi'),
+    (m, d, mon, y) => dateWords(+d, monIdx(mon), +y, code));
+  s = s.replace(new RegExp('\\b(' + MONRE + ')\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b', 'gi'),
+    (m, mon, d, y) => dateWords(+d, monIdx(mon), +y, code));
+  // times HH:MM(:SS) with optional AM/PM — read once, as a time
+  s = s.replace(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp])\.?[Mm]\.?/g,
+    (m, h, mn) => timeWords(h, mn, code, m.match(/[AaPp]/)[0]));
+  s = s.replace(/\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\b/g,
+    (m, h, mn) => timeWords(h, mn, code, ''));
+  // Roman numerals in heading context: Chapter II / అధ్యాయం IV / Part III
+  const ROMAN = {I:1,II:2,III:3,IV:4,V:5,VI:6,VII:7,VIII:8,IX:9,X:10,XI:11,XII:12,XIII:13,XIV:14,XV:15,XVI:16,XVII:17,XVIII:18,XIX:19,XX:20};
+  s = s.replace(/(అధ్యాయం|अध्याय|chapter|part|section|book|volume)\s+(X{0,2}(?:IX|IV|V?I{0,3}))\b/gi,
+    (m, w, r) => ROMAN[r.toUpperCase()] ? w + ' ' + numWords(ROMAN[r.toUpperCase()], code) : m);
+  // measurements: 5 km / 10 kg / 3 ft / 100 m / 2 cm / 5 l
+  const UNITS = code === 'te' ? {km:'కిలోమీటర్లు',m:'మీటర్లు',cm:'సెంటీమీటర్లు',mm:'మిల్లీమీటర్లు',kg:'కిలోలు',g:'గ్రాములు',l:'లీటర్లు',ml:'మిల్లీలీటర్లు',ft:'అడుగులు',in:'అంగుళాలు'}
+    : code === 'hi' ? {km:'किलोमीटर',m:'मीटर',cm:'सेंटीमीटर',mm:'मिलीमीटर',kg:'किलो',g:'ग्राम',l:'लीटर',ml:'मिलीलीटर',ft:'फीट',in:'इंच'}
+    : {km:'kilometers',m:'meters',cm:'centimeters',mm:'millimeters',kg:'kilograms',g:'grams',l:'liters',ml:'milliliters',ft:'feet',in:'inches'};
+  s = s.replace(/\b(\d+(?:\.\d+)?)\s*(km|cm|mm|kg|ml|ft|in|m|g|l)\b/gi,
+    (m, n, u) => decimalWords(n, code) + ' ' + UNITS[u.toLowerCase()]);
+  // currency
+  const CUR = code === 'te' ? { '₹':'రూపాయలు', '$':'డాలర్లు', '€':'యూరోలు', '£':'పౌండ్లు' }
+    : code === 'hi' ? { '₹':'रुपये', '$':'डॉलर', '€':'यूरो', '£':'पाउंड' }
+    : { '₹':'rupees', '$':'dollars', '€':'euros', '£':'pounds' };
+  s = s.replace(/([₹$€£])\s?(\d[\d,]*)(?:\.(\d{1,2}))?/g, (m, sym, amt, paise) => {
+    let amtW = numWords(parseInt(amt.replace(/,/g, ''), 10), code);
+    if (code === 'te') amtW = amtW.replace(/వందలు$/, 'వందల').replace(/వేలు$/, 'వేల').replace(/లక్షలు$/, 'లక్షల');
+    let out = amtW + ' ' + CUR[sym];
+    if (paise && parseInt(paise, 10)) out += ' ' + numWords(parseInt(paise, 10), code) + (code === 'te' ? ' పైసలు' : code === 'hi' ? ' पैसे' : ' cents');
+    return out;
+  });
+  s = s.replace(/\b(\d[\d,]*)\s*(?:rupees?|rs\.?)\b/gi, (m, amt) => numWords(parseInt(amt.replace(/,/g, ''), 10), code) + ' ' + CUR['₹']);
+  // percent
+  s = s.replace(/(\d+(?:\.\d+)?)\s*%/g, (m, n) => decimalWords(n, code) + (code === 'te' ? ' శాతం' : code === 'hi' ? ' प्रतिशत' : ' percent'));
+  // fractions
+  s = s.replace(/\b(\d+)\s*\/\s*(\d+)\b/g, (m, a, b) => {
+    if (code === 'te' && a === '1' && b === '2') return 'సగం';
+    if (code === 'te' && a === '1' && b === '4') return 'పావు';
+    if (code === 'hi' && a === '1' && b === '2') return 'आधा';
+    if (code === 'en' && a === '1' && b === '2') return 'one half';
+    if (code === 'en' && a === '1' && b === '4') return 'one quarter';
+    return numWords(+a, code) + (code === 'te' ? ' బై ' : code === 'hi' ? ' बटा ' : ' by ') + numWords(+b, code);
+  });
+  // ranges 10-20 / 10–20 (not dates, handled above)
+  s = s.replace(/\b(\d+)\s*[–—-]\s*(\d+)\b/g, (m, a, b) =>
+    numWords(+a, code) + (code === 'te' ? ' నుండి ' : code === 'hi' ? ' से ' : ' to ') + numWords(+b, code));
+  // ordinals: 2nd / 2వ / 2वाँ
+  s = s.replace(/\b(\d+)(?:st|nd|rd|th)\b/gi, (m, n) => ordinalWords(+n, code));
+  s = s.replace(/(\d+)(వది|వదో|వ)(?=[\s.,!?।]|$)/g, (m, n) => ordinalWords(+n, 'te'));
+  s = s.replace(/(\d+)(वाँ|वां|वीं)(?=[\s.,!?।]|$)/g, (m, n) => ordinalWords(+n, 'hi'));
+  // decimals
+  s = s.replace(/\b\d+\.\d+\b/g, m => decimalWords(m, code));
+  // phone-like / long digit sequences: digit by digit
+  s = s.replace(/\+?\d[\d\s-]{8,}\d/g, m => {
+    const digits = m.replace(/\D/g, '');
+    return digits.length >= 10 ? digitWords(digits, code) : m;
+  });
+  s = s.replace(/\b\d{7,}\b/g, m => digitWords(m, code));
+  // grouped numbers 1,000 / 1,00,000 and plain cardinals (chapter 2 -> రెండు)
+  s = s.replace(/\b\d{1,3}(?:,\d{2,3})+\b/g, m => numWords(parseInt(m.replace(/,/g, ''), 10), code));
+  s = s.replace(/\b\d+\b/g, m => numWords(parseInt(m, 10), code));
+  // English loanwords inside Telugu: transliterate so Piper pronounces them
+  if (code === 'te') {
+    const LOAN = {phone:'ఫోన్',mobile:'మొబైల్',bus:'బస్సు',train:'ట్రైన్',computer:'కంప్యూటర్',internet:'ఇంటర్నెట్',message:'మెసేజ్',number:'నంబర్',school:'స్కూల్',college:'కాలేజీ',office:'ఆఫీసు',hospital:'హాస్పిటల్',doctor:'డాక్టర్',police:'పోలీస్',station:'స్టేషన్',ticket:'టికెట్',hotel:'హోటల్',market:'మార్కెట్',bank:'బ్యాంకు',car:'కారు',bike:'బైకు',photo:'ఫోటో',video:'వీడియో',news:'న్యూస్',time:'టైమ్',party:'పార్టీ',friend:'ఫ్రెండ్'};
+    s = s.replace(/\b[A-Za-z]+\b/g, w => LOAN[w.toLowerCase()] || w);
+  }
+  // ALL-CAPS words read as words, not spelled; initials lose their dots
+  s = s.replace(/\b[A-Z]{4,}\b/g, w => w.charAt(0) + w.slice(1).toLowerCase());
+  s = s.replace(/\b([A-Za-z])\.(?=\s)/g, '$1');
+  // hyphenated words read as one phrase; punctuation clusters collapse
+  s = s.replace(/([!?])[!?]+/g, '$1').replace(/\.{2,}/g, ', ');
+  // symbols -> pauses / words; quotes and brackets never spoken
+  s = s.replace(/&/g, code === 'te' ? ' మరియు ' : code === 'hi' ? ' और ' : ' and ');
+  s = s.replace(/@/g, code === 'en' ? ' at ' : ' ');
+  s = s.replace(/[#*_~^=<>|\\]/g, ' ');
+  s = s.replace(/["'“”‘’«»]/g, ' ');
+  s = s.replace(/[()\[\]{}]/g, ', ');
+  s = s.replace(/\.\.\.+|…/g, ', ');
+  s = s.replace(/\s[—–-]\s/g, ', ');
+  s = s.replace(/[:;]/g, ', ');
+  s = s.replace(/\//g, ' ');
+  s = s.replace(/\s+,/g, ',').replace(/,(\s*,)+/g, ',').replace(/\s+/g, ' ').trim();
+  s = s.replace(/^,\s*/, '').replace(/,\s*([.!?।])$/, '$1');
+  return s;
+}
+function decimalWords(n, code) {
+  const [a, b] = String(n).split('.');
+  const point = code === 'te' ? 'దశాంశం' : code === 'hi' ? 'दशमलव' : 'point';
+  return numWords(parseInt(a, 10), code) + (b ? ' ' + point + ' ' + digitWords(b, code) : '');
 }
 function sanitizeForSpeech(text, lang) {
-  let s = String(text || '');
-  if (langCode(lang) === 'te') {
-    s = s.replace(/\b(\d{1,2}):(\d{2})\b/g, (m, h, mn) => teTime(parseInt(h, 10), parseInt(mn, 10)));
-    s = s.replace(/\b\d+\b/g, m => { const n = parseInt(m, 10); return n <= 99 ? teNumber(n) : m; });
-  }
-  s = s.replace(/["'“”‘’]/g, ' ').replace(/\s+/g, ' ').trim();
-  return s;
+  const out = normalizeForSpeech(text, lang);
+  // self-check: normalization must never silence speakable text
+  if (!hasSpeakable(out) && hasSpeakable(text)) return prepForSpeech(text, lang);
+  return out;
 }
+
 function hasSpeakable(text) {
   return /[\u0c00-\u0c7f\u0900-\u097fA-Za-z]/.test(String(text || ''));
 }
@@ -2363,7 +2582,8 @@ function parasToSentences(paras, chapterMood) {
   let prevLen = 0;
   paras.forEach((p, pi) => {
     if (p.kind === 'img') { out.push({ text: '', paraIdx: pi, mood: chapterMood, image: true }); return; }
-    splitSentences(p.text).forEach(s => {
+    const isHeading = /^h[1-4]$/.test(p.kind) || p.text.length <= 60 && /(అధ్యాయం|अध्याय|chapter|part|section)\s*\d+/i.test(p.text);
+    (isHeading ? [p.text] : splitSentences(p.text)).forEach(s => {
       const mood = sentenceMood(s, chapterMood, prevLen);
       out.push({ text: prepForSpeech(s, state.meta ? state.meta.language : 'en'), paraIdx: pi, mood, reveal: isReveal(s, prevLen) });
       prevLen = s.length;
@@ -4573,7 +4793,7 @@ async function ensureEnglishBuffer(myNarr) {
     const idx = state.sentenceIndex + k;
     const s = state.sentences[idx];
     if (!s || s.image) { ready++; continue; }
-    const clean = stripEmojiForSpeech(s.text || '');
+    const clean = sanitizeForSpeech(s.text || '', 'en');
     if (!hasSpeakable(clean)) { ready++; continue; }
     jobs.push((async () => {
       const rate = rateFor(s);
