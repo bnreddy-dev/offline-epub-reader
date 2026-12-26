@@ -615,3 +615,6 @@ body.listening .page .sentence.speaking { opacity: 1; }
 .car-btn { min-width: 96px; min-height: 64px; border-radius: 16px; border: 1px solid #444; background: #1a1a1a; color: #fff; font-size: 20px; }
 
 .voice-row{display:flex;gap:6px;align-items:stretch}.voice-row .voice-pick{flex:1}.voice-del{flex:0 0 auto;width:46px;border-radius:12px;border:1px solid var(--border);background:transparent;color:#c0392b;font-size:16px;cursor:pointer;opacity:.75}.voice-del.confirm{width:auto;padding:0 12px;background:#c0392b;color:#fff;opacity:1;font-size:13px;font-weight:600}
+
+.net-pill{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:64px;z-index:120;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(20,20,20,.55);color:#7ee2a0;pointer-events:none;backdrop-filter:blur(4px)}
+.net-pill.off{color:#ffb3a0}

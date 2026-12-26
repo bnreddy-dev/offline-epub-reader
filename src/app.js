@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.13.2';
+const APP_VERSION = '3.13.3';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1917,12 +1917,13 @@ async function piperWorker() {
           self.__ids=null;
           ph.callMain(['-l',cfg.espeak.voice,'--input',JSON.stringify([{text:m.text}]),'--espeak_data','/espeak-ng-data']);
           const raw=self.__ids; if(!raw||!raw.length) throw new Error('no phonemes');
-          const ids=[cfg.phoneme_id_map['^'][0]];
-          for(const x of raw){ids.push(x);ids.push(0);}
-          ids.push(cfg.phoneme_id_map['$'][0]);
+          // v3.13.3: piper_phonemize ids already carry BOS/pad/EOS.
+          // Re-adding them doubled the sequence (17.8s vs 9.5s for the
+          // same text) — slow, muffled, garbled narration on the phone.
+          const ids=raw;
           const feeds={input:new ort.Tensor('int64',BigInt64Array.from(ids.map(BigInt)),[1,ids.length]),
             input_lengths:new ort.Tensor('int64',BigInt64Array.from([BigInt(ids.length)]),[1]),
-            scales:new ort.Tensor('float32',Float32Array.from([cfg.inference.noise_scale,(cfg.inference.length_scale||1)/(m.rate||1),cfg.inference.noise_w]),[3])};
+            scales:new ort.Tensor('float32',Float32Array.from([cfg.inference.noise_scale,(cfg.inference.length_scale||1)/((m.rate||1)*1.15),cfg.inference.noise_w]),[3])};
           if(sess.inputNames.includes('sid')) feeds.sid=new ort.Tensor('int64',BigInt64Array.from([BigInt(m.speaker||0)]),[1]);
           const res=await sess.run(feeds);
           const audio=res[sess.outputNames[0]].data;
@@ -1977,7 +1978,16 @@ function piperSynth(voice, text, rate) {
     await piperEnsureLoaded(voice);
     const speaker = voice.id === 'google' ? (settings.piperGoogleSpeaker || 0) : 0;
     const r = await piperCall({ type: 'synth', text, rate: clamp(rate || 1, 0.6, 1.8), speaker }, [], 90000);
-    return { format: 'pcm', samples: r.samples, sampleRate: r.sampleRate, duration: r.samples.length / r.sampleRate };
+    // v3.13.3: trim synth silence (sentence gaps) + peak-normalize gain
+    // (phone narration measured -24 LUFS, half the sample loudness).
+    let smp = r.samples, lo = 0, hi = smp.length;
+    while (lo < hi && Math.abs(smp[lo]) < 0.01) lo++;
+    while (hi > lo && Math.abs(smp[hi - 1]) < 0.01) hi--;
+    lo = Math.max(0, lo - 1100); hi = Math.min(smp.length, hi + 1100); // keep 50ms breath
+    smp = smp.slice(lo, hi);
+    let peak = 0; for (let i = 0; i < smp.length; i++) peak = Math.max(peak, Math.abs(smp[i]));
+    if (peak > 0.05) { const g = Math.min(3, 0.89 / peak); for (let i = 0; i < smp.length; i++) smp[i] *= g; }
+    return { format: 'pcm', samples: smp, sampleRate: r.sampleRate, duration: smp.length / r.sampleRate };
   };
   const p = piperState.queue.then(run, run);
   piperState.queue = p.catch(() => {});
@@ -2825,12 +2835,26 @@ let netResumeArmed = false;
 let offlineStoppedNarration = false;
 function netOnline() { return navigator.onLine !== false; }
 function armNetResume() { netResumeArmed = true; }
+function updateNetUI() {
+  const on = netOnline();
+  const pill = document.getElementById('netPill');
+  if (pill) { pill.textContent = on ? '● Online' : '● Offline'; pill.className = 'net-pill ' + (on ? 'on' : 'off'); }
+  const diag = document.getElementById('offlineDiag');
+  if (diag && diag.dataset.ready) refreshOfflineDiag();
+}
 window.addEventListener('online', () => {
+  updateNetUI();
+  cancelPrefetch(); // next sentence re-routes to natural online voice (Auto)
+  toast('Online — natural voice');
   if (!netResumeArmed || !state.meta) return;
   netResumeArmed = false;
-  toast('Back online — loading voice…');
   prepareVoiceForBook();
   if (offlineStoppedNarration) { offlineStoppedNarration = false; playNarration(); }
+});
+window.addEventListener('offline', () => {
+  updateNetUI();
+  cancelPrefetch(); // next sentence re-routes to device/downloaded voice
+  toast('Offline — phone voice');
 });
 function langDisplayName(code) {
   return code === 'te' ? 'Telugu' : code === 'hi' ? 'Hindi' : 'English';
@@ -4249,7 +4273,7 @@ function pauseAfterSentence() {
   let ms = rule.pause;
   if (s && s.reveal) ms = Math.max(ms, rule.reveal);
   if (s && /\.\.\.|…/.test(s.text)) ms += 400;
-  return ms;
+  return Math.min(ms, 350); // v3.13.3: gaps measured 0.7-1.0s on phone
 }
 function narrAlive(myNarr) { return state.playing && myNarr === NEURAL.narrationToken; }
 /* v3.8.2: narration timing the user can see — how much of a chapter
@@ -4896,6 +4920,7 @@ async function refreshOfflineDiag() {
         if (navigator.storage.persisted && await navigator.storage.persisted()) storagePart += ' · protected';
       }
     } catch (e3) {}
+    elx.dataset.ready = '1';
     elx.textContent = 'Offline status: ' + (shell ? 'app shell cached (' + shellCount + ' files)' : 'app shell not cached yet')
       + ' · fonts ' + (fontCount ? 'cached (' + fontCount + ')' : 'not cached yet')
       + ' · ' + voicePart + storagePart
@@ -6705,6 +6730,7 @@ async function doUpdateReload() {
 
 /* ---------------- init ---------------- */
 async function init() {
+  updateNetUI();
   // v3.6.5 (U): strip a one-time reload cache-buster (?v=...) from the URL
   // so the address bar shows the plain link (clean-link rule). Only the
   // 'v' parameter added by the update-banner reload is removed; any other
