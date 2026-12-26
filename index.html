@@ -1033,7 +1033,7 @@ body.listening .page .sentence.speaking { opacity: 1; }
         <span class="set-value">Natural online (region) · phone voice offline</span>
       </div>
       <div class="set-note" id="kokoroNote">Online, a natural voice reads (English matches your region by timezone). Offline, your phone voice always reads. Telugu Piper voices can be downloaded once in Voices and then work offline.</div>
-      <div class="set-note" id="appVersion">Version 3.13.5</div>
+      <div class="set-note" id="appVersion">Version 3.13.6</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1203,7 +1203,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.13.5';
+const APP_VERSION = '3.13.6';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -3149,6 +3149,23 @@ async function piperEnsureLoaded(voice) {
   piperState.cfg = cfg;
   return true;
 }
+function compressSilences(smp, sampleRate, maxMs) {
+  const frame = Math.max(1, Math.round(sampleRate * 0.01));
+  const maxFrames = Math.max(1, Math.round(maxMs / 10));
+  const out = []; let sil = 0;
+  for (let i = 0; i < smp.length; i += frame) {
+    const end = Math.min(smp.length, i + frame);
+    let sum = 0; for (let j = i; j < end; j++) sum += smp[j] * smp[j];
+    const rms = Math.sqrt(sum / (end - i));
+    if (rms < 0.012) { sil++; if (sil > maxFrames) continue; }
+    else sil = 0;
+    out.push(smp.slice(i, end));
+  }
+  const total = out.reduce((a, c) => a + c.length, 0);
+  const res = new Float32Array(total); let off = 0;
+  for (const c of out) { res.set(c, off); off += c.length; }
+  return res;
+}
 function piperSynth(voice, text, rate) {
   // Serial queue: one synthesis at a time, never a pile-up.
   const run = async () => {
@@ -3160,8 +3177,13 @@ function piperSynth(voice, text, rate) {
     let smp = r.samples, lo = 0, hi = smp.length;
     while (lo < hi && Math.abs(smp[lo]) < 0.01) lo++;
     while (hi > lo && Math.abs(smp[hi - 1]) < 0.01) hi--;
-    lo = Math.max(0, lo - 1100); hi = Math.min(smp.length, hi + 1100); // keep 50ms breath
+    lo = Math.max(0, lo - 660); hi = Math.min(smp.length, hi + 660); // keep 30ms breath
     smp = smp.slice(lo, hi);
+    // v3.13.6 audiobook prosody: Piper leaves 0.25-0.6s silences between
+    // words/clauses (measured 27% silence in phone narration). Compress
+    // any internal silence to at most 180ms so words flow joined, like a
+    // human narrator; breath pauses live between sentences, not words.
+    smp = compressSilences(smp, r.sampleRate, 180);
     let peak = 0; for (let i = 0; i < smp.length; i++) peak = Math.max(peak, Math.abs(smp[i]));
     if (peak > 0.05) { const g = Math.min(3, 0.89 / peak); for (let i = 0; i < smp.length; i++) smp[i] *= g; }
     return { format: 'pcm', samples: smp, sampleRate: r.sampleRate, duration: smp.length / r.sampleRate };
@@ -3824,7 +3846,7 @@ function parasToSentences(paras, chapterMood) {
     const isHeading = /^h[1-4]$/.test(p.kind) || p.text.length <= 60 && /(అధ్యాయం|अध्याय|chapter|part|section)\s*\d+/i.test(p.text);
     (isHeading ? [p.text] : splitSentences(p.text)).forEach(s => {
       const mood = sentenceMood(s, chapterMood, prevLen);
-      out.push({ text: prepForSpeech(s, state.meta ? state.meta.language : 'en'), paraIdx: pi, mood, reveal: isReveal(s, prevLen) });
+      out.push({ text: prepForSpeech(s, state.meta ? state.meta.language : 'en'), paraIdx: pi, mood, reveal: isReveal(s, prevLen), heading: isHeading });
       prevLen = s.length;
     });
   });
@@ -5732,11 +5754,15 @@ function pauseAfterSentence() {
   // Pauses are app-side timers, so they work offline and with any
   // voice (device or Google).
   const s = state.sentences[state.sentenceIndex];
-  const rule = currentMoodRule();
-  let ms = rule.pause;
-  if (s && s.reveal) ms = Math.max(ms, rule.reveal);
-  if (s && /\.\.\.|…/.test(s.text)) ms += 400;
-  return Math.min(ms, 350); // v3.13.3: gaps measured 0.7-1.0s on phone
+  // v3.13.6 audiobook standard: breath pause only at sentence end
+  // (~300ms), longer after a chapter heading (~700ms), dialogue flows
+  // quicker (~220ms), ellipsis/reveal a touch longer (~500ms). No
+  // word-to-word gaps — those are compressed inside the synth audio.
+  if (s && s.heading) return 700;
+  if (s && /\.\.\.|…/.test(s.text)) return 500;
+  if (s && s.reveal) return 500;
+  if (s && s.mood === 'dialogue') return 220;
+  return 300;
 }
 function narrAlive(myNarr) { return state.playing && myNarr === NEURAL.narrationToken; }
 /* v3.8.2: narration timing the user can see — how much of a chapter
