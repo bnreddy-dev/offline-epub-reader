@@ -1033,7 +1033,7 @@ body.listening .page .sentence.speaking { opacity: 1; }
         <span class="set-value">Natural online (region) · phone voice offline</span>
       </div>
       <div class="set-note" id="kokoroNote">Online, a natural voice reads (English matches your region by timezone). Offline, your phone voice always reads. Telugu Piper voices can be downloaded once in Voices and then work offline.</div>
-      <div class="set-note" id="appVersion">Version 3.13.6</div>
+      <div class="set-note" id="appVersion">Version 3.13.7</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1203,7 +1203,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.13.6';
+const APP_VERSION = '3.13.7';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1635,6 +1635,13 @@ const GT_CHUNK_CHARS = 150;
 const GT_MIN_GAP_MS = 300;        // throttle between Google requests (no 403)
 const GT_FETCH_TIMEOUT_MS = 20000; // v3.1: fail a hung sentence in 20s (was 60s). On a slow-but-working link canplaythrough fires well before this; only a dead/hung link waits it out, and the bar must not sit at 0% for minutes.
 const GT_CHARS_PER_SEC = 10.5;    // measured: ~130 chars -> ~11.4s of audio
+/* v3.13.7: Google baseline pace per language (user approved Telugu 1.3x
+   sample 2026-12-26). Measured raw Google pace: te 10.6 cps, hi 10.2 cps
+   (slow -> 1.30 lift = ~13.5 cps natural), en-IN 12.8 cps (already
+   natural ~143 wpm -> 1.10 only, 1.30 would rush ~186 wpm).
+   Baseline multiplies the user's speed setting; pitch preserved. */
+const GOOGLE_BASE_LIFT = { te: 1.30, hi: 1.30, en: 1.10 };
+function googleBaseLift(lang) { return GOOGLE_BASE_LIFT[langCode(lang)] || 1.15; }
 let gtLastFetchAt = 0;
 
 function langCode(lang) { return (lang || 'en').toLowerCase().slice(0, 2); }
@@ -2495,13 +2502,15 @@ function gtPrepare(key, text, lang) {
 /* Play one prepared Google sentence through its pooled audio element.
    Resolves true when it ends, false if cancelled. Never hangs: a watchdog
    resolves it from the real duration (or the estimate) if 'ended' never fires. */
-async function gtPlay(slot, text, rate, token) {
+async function gtPlay(slot, text, rate, token, lang) {
   const a = slot.el;
   const est = gtEstimateSec(text);
   const dur = (a.duration && isFinite(a.duration) && a.duration > 0) ? a.duration : est;
-  // v3.7.1: same base-pace lift as Edge (Google's default tempo is the
-  // slow ~105 wpm the lift was calibrated against).
-  const playDur = dur / clamp(rate * EDGE_BASE_LIFT, 0.5, 2.6);
+  // v3.13.7: per-language Google baseline (te/hi 1.30, en 1.10) x user
+  // speed. Highlight timing derives from this actual playback rate, and
+  // sentence advance waits for the real 'ended' event below.
+  const lift = googleBaseLift(lang);
+  const playDur = dur / clamp(rate * lift, 0.5, 2.6);
   const words = String(text || '').split(/\s+/).filter(Boolean);
   const perWord = words.length ? playDur / words.length : playDur;
   clearTimeout(NEURAL.wordTimer);
@@ -2515,7 +2524,7 @@ async function gtPlay(slot, text, rate, token) {
     if (elapsed < playDur + 0.2) NEURAL.wordTimer = setTimeout(tick, 60);
   };
   NEURAL.wordTimer = setTimeout(tick, 30);
-  a.playbackRate = clamp(rate * EDGE_BASE_LIFT, 0.5, 2.6);
+  a.playbackRate = clamp(rate * lift, 0.5, 2.6);
   try { a.preservesPitch = true; } catch (e) {}
   // v3.8.3: record the rate ACTUALLY applied + native duration, so the
   // timing report can prove whether speed settings reach the audio.
@@ -3299,7 +3308,7 @@ async function playClip(clip, lang, opts) {
       NARR_TIMING.prepareMs += performance.now() - tPrep;
       if (!ready) { allOk = false; break; }
       if (token !== NEURAL.playToken) return false;
-      const ok = await gtPlay(part.slot, part.text, rate, token);
+      const ok = await gtPlay(part.slot, part.text, rate, token, lang);
       gtRelease(part.slot);
       if (!ok) return false;
     }
