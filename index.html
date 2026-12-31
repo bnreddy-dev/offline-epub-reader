@@ -1112,10 +1112,10 @@ body[data-theme="dark"] .free-nav{background:rgba(38,38,44,.82)}
       <div class="set-note" id="narrTiming">Last chapter timing: —</div>
       <div class="set-row">
         <span>English voice</span>
-        <span class="set-value">Natural online (region) · phone voice offline</span>
+        <span class="set-value">Neerja natural online (Indian English) · phone voice offline</span>
       </div>
       <div class="set-note" id="kokoroNote">Online, a natural voice reads (English matches your region by timezone). Offline, your phone voice always reads. Telugu Piper voices can be downloaded once in Voices and then work offline.</div>
-      <div class="set-note" id="appVersion">Version 3.14.6</div>
+      <div class="set-note" id="appVersion">Version 3.14.7</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1286,7 +1286,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.14.6';
+const APP_VERSION = '3.14.7';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -2674,7 +2674,7 @@ const EDGE_CHUNK_CHARS = 350;
    Edge tempo is set in SSML (server-side prosody, not playbackRate
    time-stretch), 1.25x/1.5x stay natural instead of robotic. */
 const EDGE_BASE_LIFT = 1.25; // v3.14.5 fallback; per-language lift below matches Google
-function edgeBaseLift(lang) { return googleBaseLift(lang); }
+function edgeBaseLift(lang) { return langCode(lang) === 'en' ? 1.0 : googleBaseLift(lang); } // v3.14.7 Neerja natural pace: true-normal 1x, no lift
 let edgeToastShown = false;
 let edgeFallbackToastShown = false;
 /* v3.8: Edge circuit breaker. The 2026-12-20 live test showed every
@@ -2692,10 +2692,13 @@ const EDGE_CACHE = 'edge-tts-v1';
 const EDGE_VOICES = {
   te: { lang: 'te-IN', female: 'te-IN-ShrutiNeural', male: 'te-IN-MohanNeural' },
   hi: { lang: 'hi-IN', female: 'hi-IN-SwaraNeural', male: 'hi-IN-MadhurNeural' },
+  en: { lang: 'en-IN', female: 'en-IN-NeerjaNeural', male: 'en-IN-PrabhatNeural' }, // v3.14.7 user pick: Neerja default, Prabhat option
 };
 let edgeClockSkewMs = null;
 function edgeVoiceFor(lang) {
-  const v = EDGE_VOICES[langCode(lang)] || EDGE_VOICES.te;
+  const code = langCode(lang);
+  const v = EDGE_VOICES[code] || EDGE_VOICES.te;
+  if (code === 'en') return voiceChoiceFor('en') === 'prabhat' ? v.male : v.female; // Neerja pinned unless Prabhat picked
   return settings.edgeVoice === 'male' ? v.male : v.female;
 }
 function edgeGecVersion() {
@@ -3000,17 +3003,18 @@ function deviceVoiceFor(lang, indianOnly) {
   // Android Chrome does not reliably report the Accessibility
   // choice to web pages, so the app now lets him choose directly.
   const picked = settings.voicePick && settings.voicePick[code];
-  if (picked) { const pv = matches.find(v => v.name === picked); if (pv) return pv; }
-  // The voice the user picked in phone Settings wins for its language.
-  const userPick = matches.find(v => v.default);
-  if (userPick) return userPick;
-  // Otherwise select by region: Indian voices first (en-IN / te-IN / hi-IN), local (offline) first.
+  if (picked) { const pv = matches.find(v => v.name === picked); if (pv) return pv; } // explicit in-app pick always wins (even en-GB)
+  // v3.14.7 (user: British English la undhi): regional voice BEFORE the
+  // device default — his laptop default is a Microsoft en-GB voice, and
+  // it was winning over en-IN. en-GB is never auto-picked outside GB.
   const reg = regionInfo().region.toLowerCase();
-  const regional = matches.filter(v => v.lang.toLowerCase() === code + '-' + reg);
-  const indian = matches.filter(v => v.lang.toLowerCase() === code + '-in');
-  const pool = regional.length ? regional : (indian.length ? indian : (indianOnly ? [] : matches));
+  const byTag = tag => matches.filter(v => v.lang.toLowerCase() === tag);
+  let pool = byTag(code + '-' + reg);
+  if (!pool.length) pool = byTag(code + '-in');
+  if (!pool.length && code === 'en') pool = byTag('en-us');
+  if (!pool.length && !indianOnly) pool = matches.filter(v => !(code === 'en' && reg !== 'gb' && v.lang.toLowerCase() === 'en-gb'));
   if (!pool.length) return null;
-  return pool.find(v => v.localService) || pool[0];
+  return pool.find(v => v.default) || pool.find(v => v.localService) || pool[0];
 }
 function deviceChunks(text) {
   const words = String(text || '').split(/\s+/).filter(Boolean);
@@ -3409,9 +3413,19 @@ async function synthesizeNeural(text, lang, opts) {
     clip.engine = 'google'; clip.emo = emo;
     return clip;
   };
+  // v3.14.7 English natural online = Microsoft Neerja (Prabhat option),
+  // pinned one voice; fallback Google en-IN, then device (never en-GB auto).
+  const tryEdge = async () => {
+    if (!EDGE_VOICES[code]) return null;
+    const clip = await synthesizeEdgeSentence(clean, lang, { rate: (opts.rate || 1) * emo.rate, cancelled: opts.cancelled });
+    clip.engine = 'edge'; clip.emo = emo; clip.edgeVoice = edgeVoiceFor(lang);
+    return clip;
+  };
+  const runStep = step => step === 'piper' ? tryPiper() : step === 'edge' ? tryEdge() : tryGoogle();
   let order = explicitPiper ? ['piper', 'google', 'device']
+    : (choice === 'neerja' || choice === 'prabhat') ? (netOnline() ? ['edge', 'google', 'device'] : ['device'])
     : choice === 'google' ? ['google', 'piper', 'device']
-    : netOnline() ? ['google', 'piper', 'device']
+    : netOnline() ? (code === 'en' ? ['edge', 'google', 'piper', 'device'] : ['google', 'piper', 'device'])
     : ['piper', 'device'];
   const pin = NEURAL.voicePin && NEURAL.voicePin[code];
   if (pin && order.indexOf(pin) > 0) order = [pin].concat(order.filter(x => x !== pin));
@@ -3421,14 +3435,14 @@ async function synthesizeNeural(text, lang, opts) {
       if (d) { d.engine = 'device'; d.voiceId = 'device:' + code + ':' + (d.voice ? d.voice.name : ''); if (!pin) { NEURAL.voicePin = NEURAL.voicePin || {}; NEURAL.voicePin[code] = 'device'; } if (opts.onFallback) opts.onFallback(); return d; }
       continue;
     }
-    if (step === 'google' && !netOnline()) continue;
+    if ((step === 'google' || step === 'edge') && !netOnline()) continue;
     try {
-      let clip = step === 'piper' ? await tryPiper() : await tryGoogle();
-      if (!clip && pin === step) clip = step === 'piper' ? await tryPiper() : await tryGoogle(); // pinned voice: one retry, no silent switch
-      if (clip) { NEURAL.voicePin = NEURAL.voicePin || {}; NEURAL.voicePin[code] = step; clip.voiceId = step + ':' + code; return clip; }
+      let clip = await runStep(step);
+      if (!clip && pin === step) clip = await runStep(step); // pinned voice: one retry, no silent switch
+      if (clip) { NEURAL.voicePin = NEURAL.voicePin || {}; NEURAL.voicePin[code] = step; clip.voiceId = step + ':' + code + (clip.edgeVoice ? ':' + clip.edgeVoice : ''); return clip; }
     } catch (e) {
       if (pin === step) { // pinned engine truly failed once — retry same voice before switching
-        try { const clip = step === 'piper' ? await tryPiper() : await tryGoogle(); if (clip) { clip.voiceId = step + ':' + code; return clip; } } catch (e2) {}
+        try { const clip = await runStep(step); if (clip) { clip.voiceId = step + ':' + code + (clip.edgeVoice ? ':' + clip.edgeVoice : ''); return clip; } } catch (e2) {}
       }
     }
   }
@@ -3547,6 +3561,7 @@ function prefetchKey(chapter, idx) { return chapter + ':' + idx; }
 function cancelPrefetch() {
   NEURAL.prefetchToken++;
   NEURAL.prefetch.clear();
+  NEURAL.voicePin = {}; // v3.14.7 explicit voice/connectivity change re-pins (Neerja<->Prabhat/Google switch must take effect)
 }
 /* v3.13.5: warm the RIGHT voice at app/book open and on online/offline
    switch, so the first sentence is natural/Piper, not device fallback.
@@ -7772,6 +7787,8 @@ function voiceEngineLabel(lang) {
     const v = PIPER_VOICES.find(x => x.id === choice.slice(6));
     if (v) return 'Natural voice: ' + v.name + ' · downloaded, works offline';
   }
+  if (choice === 'prabhat') return 'Natural online voice: Prabhat (Indian English) · device voice offline';
+  if (choice === 'neerja' || (choice === 'auto' && code === 'en')) return 'Natural online voice: Neerja (Indian English) · device voice offline';
   if (choice === 'google') return 'Natural online voice' + (code === 'en' ? ' (' + googleLangTag(code) + ')' : '') + ' · device voice offline';
   const v = deviceVoiceFor(lang);
   return v ? ('Phone voice: ' + v.name + (v.localService ? ' · works offline' : '')) : 'No voice on this phone yet';
@@ -7810,8 +7827,12 @@ async function updateVoicePanel() {
     html += '<p><b>' + label + '</b></p><div class="voice-pick-list">';
     const opt = (val, text) => '<button type="button" class="voice-pick' + (choice === val ? ' active' : '') +
       '" data-choice-lang="' + code + '" data-choice="' + val + '">' + (choice === val ? '✓ ' : '') + esc(text) + '</button>';
-    html += opt('auto', 'Auto — natural online, downloaded voice offline');
-    html += opt('google', 'Natural online voice' + (code === 'en' ? ' (' + googleLangTag(code) + ')' : '') + ' · Online');
+    html += opt('auto', code === 'en' ? 'Auto — Neerja natural online, phone voice offline' : 'Auto — natural online, downloaded voice offline');
+    if (code === 'en') {
+      html += opt('neerja', 'Neerja — Indian English natural · Online');
+      html += opt('prabhat', 'Prabhat — Indian English natural (male) · Online');
+    }
+    html += opt('google', (code === 'en' ? 'Google voice (' + googleLangTag(code) + ') · Online' : 'Natural online voice · Online'));
     html += opt('device', 'Phone voice' + (current ? ': ' + current.name : ' (none yet)') + ' · Offline');
     if (code === 'te') {
       for (const v of PIPER_VOICES) {
