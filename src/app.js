@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.14.0';
+const APP_VERSION = '3.14.1';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5649,13 +5649,28 @@ async function deleteBookEverywhere(id) {
    (books/*.epub on GitHub Pages) so download never hits CORS and
    costs nothing. Tap Listen/Read -> download once -> library ->
    narration with the existing voices. Share = deep link ?book=id. */
-const FREE_BOOKS = [{"id": "te-kanyasulkam", "title": "Kanyasulkam (కన్యాశుల్కము)", "author": "Gurajada Apparao", "lang": "te", "file": "books/te-kanyasulkam.epub.b64", "source": "Internet Archive", "size": "413 KB", "kids": false}, {"id": "te-ganapati", "title": "Ganapati (గణపతి)", "author": "Chilakamarti Lakshminarasimham", "lang": "te", "file": "books/te-ganapati.epub.b64", "source": "Internet Archive", "size": "468 KB", "kids": false}, {"id": "te-himabindu", "title": "Himabindu (హిమబిందు)", "author": "Adivi Bapiraju", "lang": "te", "file": "books/te-himabindu.epub.b64", "source": "Internet Archive", "size": "494 KB", "kids": false}, {"id": "te-narayanarao", "title": "Narayanarao (నారాయణరావు)", "author": "Adivi Bapiraju", "lang": "te", "file": "books/te-narayanarao.epub.b64", "source": "Internet Archive", "size": "512 KB", "kids": false}, {"id": "hi-godan", "title": "Godan (गोदान)", "author": "Premchand", "lang": "hi", "file": "books/hi-godan.epub.b64", "source": "Internet Archive", "size": "697 KB", "kids": false}, {"id": "hi-nirmala", "title": "Nirmala (निर्मला)", "author": "Premchand", "lang": "hi", "file": "books/hi-nirmala.epub.b64", "source": "Internet Archive", "size": "362 KB", "kids": false}, {"id": "hi-gaban", "title": "Gaban (गबन)", "author": "Premchand", "lang": "hi", "file": "books/hi-gaban.epub.b64", "source": "Internet Archive", "size": "670 KB", "kids": false}, {"id": "en-pride-and-prejudice", "title": "Pride and Prejudice", "author": "Jane Austen", "lang": "en", "file": "books/en-pride-and-prejudice.epub.b64", "source": "Project Gutenberg", "size": "597 KB", "kids": false}, {"id": "en-alice-in-wonderland", "title": "Alice's Adventures in Wonderland", "author": "Lewis Carroll", "lang": "en", "file": "books/en-alice-in-wonderland.epub.b64", "source": "Project Gutenberg", "size": "133 KB", "kids": true}, {"id": "en-adventures-of-sherlock-holmes", "title": "The Adventures of Sherlock Holmes", "author": "Arthur Conan Doyle", "lang": "en", "file": "books/en-adventures-of-sherlock-holmes.epub.b64", "source": "Project Gutenberg", "size": "304 KB", "kids": false}, {"id": "en-frankenstein", "title": "Frankenstein", "author": "Mary Wollstonecraft Shelley", "lang": "en", "file": "books/en-frankenstein.epub.b64", "source": "Project Gutenberg", "size": "287 KB", "kids": false}, {"id": "en-treasure-island", "title": "Treasure Island", "author": "Robert Louis Stevenson", "lang": "en", "file": "books/en-treasure-island.epub.b64", "source": "Project Gutenberg", "size": "267 KB", "kids": true}, {"id": "en-little-women", "title": "Little Women", "author": "Louisa May Alcott", "lang": "en", "file": "books/en-little-women.epub.b64", "source": "Project Gutenberg", "size": "545 KB", "kids": false}, {"id": "en-gitanjali", "title": "Gitanjali", "author": "Rabindranath Tagore", "lang": "en", "file": "books/en-gitanjali.epub.b64", "source": "Project Gutenberg", "size": "101 KB", "kids": false}, {"id": "bn-devdas", "title": "Devdas (দেবদাস)", "author": "Sarat Chandra Chattopadhyay", "lang": "bn", "file": "books/bn-devdas.epub.b64", "source": "Internet Archive", "size": "166 KB", "kids": false}, {"id": "bn-palli-samaj", "title": "Palli Samaj (পল্লীসমাজ)", "author": "Sarat Chandra Chattopadhyay", "lang": "bn", "file": "books/bn-palli-samaj.epub.b64", "source": "Internet Archive", "size": "222 KB", "kids": false}, {"id": "ta-ponniyin-selvan", "title": "Ponniyin Selvan (பொன்னியின் செல்வன்)", "author": "Kalki Krishnamurthy", "lang": "ta", "file": "books/ta-ponniyin-selvan.epub.b64", "source": "Internet Archive", "size": "3.2 MB", "kids": false}, {"id": "ta-bharathiyar-poems", "title": "Bharathiyar Poems (பாரதியார் கவிதைகள்)", "author": "Subramania Bharathiyar", "lang": "ta", "file": "books/ta-bharathiyar-poems.epub.b64", "source": "Internet Archive", "size": "554 KB", "kids": false}, {"id": "ur-diwan-e-ghalib", "title": "Diwan-e-Ghalib (دیوان غالب)", "author": "Mirza Ghalib", "lang": "ur", "file": "books/ur-diwan-e-ghalib.epub.b64", "source": "Internet Archive", "size": "1.2 MB", "kids": false}, {"id": "es-don-quijote", "title": "Don Quijote", "author": "Miguel de Cervantes Saavedra", "lang": "es", "file": "books/es-don-quijote.epub.b64", "source": "Project Gutenberg", "size": "960 KB", "kids": false}, {"id": "fr-comte-de-monte-cristo-t1", "title": "Le comte de Monte-Cristo, Tome I", "author": "Alexandre Dumas", "lang": "fr", "file": "books/fr-comte-de-monte-cristo-t1.epub.b64", "source": "Project Gutenberg", "size": "394 KB", "kids": false}];
+const FREE_BOOKS = [{"id": "te-kanyasulkam", "title": "Kanyasulkam (కన్యాశుల్కము)", "author": "Gurajada Apparao", "lang": "te", "file": "books/te-kanyasulkam.epub.b64", "source": "Internet Archive", "size": "413 KB", "cover": "covers/te-kanyasulkam.jpg.b64", "kids": false}, {"id": "te-ganapati", "title": "Ganapati (గణపతి)", "author": "Chilakamarti Lakshminarasimham", "lang": "te", "file": "books/te-ganapati.epub.b64", "source": "Internet Archive", "size": "468 KB", "cover": "covers/te-ganapati.jpg.b64", "kids": false}, {"id": "te-himabindu", "title": "Himabindu (హిమబిందు)", "author": "Adivi Bapiraju", "lang": "te", "file": "books/te-himabindu.epub.b64", "source": "Internet Archive", "size": "494 KB", "cover": "covers/te-himabindu.jpg.b64", "kids": false}, {"id": "te-narayanarao", "title": "Narayanarao (నారాయణరావు)", "author": "Adivi Bapiraju", "lang": "te", "file": "books/te-narayanarao.epub.b64", "source": "Internet Archive", "size": "512 KB", "cover": "covers/te-narayanarao.jpg.b64", "kids": false}, {"id": "hi-godan", "title": "Godan (गोदान)", "author": "Premchand", "lang": "hi", "file": "books/hi-godan.epub.b64", "source": "Internet Archive", "size": "697 KB", "cover": "covers/hi-godan.jpg.b64", "kids": false}, {"id": "hi-nirmala", "title": "Nirmala (निर्मला)", "author": "Premchand", "lang": "hi", "file": "books/hi-nirmala.epub.b64", "source": "Internet Archive", "size": "362 KB", "cover": "covers/hi-nirmala.jpg.b64", "kids": false}, {"id": "hi-gaban", "title": "Gaban (गबन)", "author": "Premchand", "lang": "hi", "file": "books/hi-gaban.epub.b64", "source": "Internet Archive", "size": "670 KB", "cover": "covers/hi-gaban.jpg.b64", "kids": false}, {"id": "en-pride-and-prejudice", "title": "Pride and Prejudice", "author": "Jane Austen", "lang": "en", "file": "books/en-pride-and-prejudice.epub.b64", "source": "Project Gutenberg", "size": "597 KB", "cover": "covers/en-pride-and-prejudice.jpg.b64", "kids": false}, {"id": "en-alice-in-wonderland", "title": "Alice's Adventures in Wonderland", "author": "Lewis Carroll", "lang": "en", "file": "books/en-alice-in-wonderland.epub.b64", "source": "Project Gutenberg", "size": "133 KB", "cover": "covers/en-alice-in-wonderland.jpg.b64", "kids": true}, {"id": "en-adventures-of-sherlock-holmes", "title": "The Adventures of Sherlock Holmes", "author": "Arthur Conan Doyle", "lang": "en", "file": "books/en-adventures-of-sherlock-holmes.epub.b64", "source": "Project Gutenberg", "size": "304 KB", "cover": "covers/en-adventures-of-sherlock-holmes.jpg.b64", "kids": false}, {"id": "en-frankenstein", "title": "Frankenstein", "author": "Mary Wollstonecraft Shelley", "lang": "en", "file": "books/en-frankenstein.epub.b64", "source": "Project Gutenberg", "size": "287 KB", "cover": "covers/en-frankenstein.jpg.b64", "kids": false}, {"id": "en-treasure-island", "title": "Treasure Island", "author": "Robert Louis Stevenson", "lang": "en", "file": "books/en-treasure-island.epub.b64", "source": "Project Gutenberg", "size": "267 KB", "cover": "covers/en-treasure-island.jpg.b64", "kids": true}, {"id": "en-little-women", "title": "Little Women", "author": "Louisa May Alcott", "lang": "en", "file": "books/en-little-women.epub.b64", "source": "Project Gutenberg", "size": "545 KB", "cover": "covers/en-little-women.jpg.b64", "kids": false}, {"id": "en-gitanjali", "title": "Gitanjali", "author": "Rabindranath Tagore", "lang": "en", "file": "books/en-gitanjali.epub.b64", "source": "Project Gutenberg", "size": "101 KB", "cover": "covers/en-gitanjali.jpg.b64", "kids": false}, {"id": "bn-devdas", "title": "Devdas (দেবদাস)", "author": "Sarat Chandra Chattopadhyay", "lang": "bn", "file": "books/bn-devdas.epub.b64", "source": "Internet Archive", "size": "166 KB", "cover": "covers/bn-devdas.jpg.b64", "kids": false}, {"id": "bn-palli-samaj", "title": "Palli Samaj (পল্লীসমাজ)", "author": "Sarat Chandra Chattopadhyay", "lang": "bn", "file": "books/bn-palli-samaj.epub.b64", "source": "Internet Archive", "size": "222 KB", "cover": "covers/bn-palli-samaj.jpg.b64", "kids": false}, {"id": "ta-ponniyin-selvan", "title": "Ponniyin Selvan (பொன்னியின் செல்வன்)", "author": "Kalki Krishnamurthy", "lang": "ta", "file": "books/ta-ponniyin-selvan.epub.b64", "source": "Internet Archive", "size": "3.2 MB", "cover": "covers/ta-ponniyin-selvan.jpg.b64", "kids": false}, {"id": "ta-bharathiyar-poems", "title": "Bharathiyar Poems (பாரதியார் கவிதைகள்)", "author": "Subramania Bharathiyar", "lang": "ta", "file": "books/ta-bharathiyar-poems.epub.b64", "source": "Internet Archive", "size": "554 KB", "kids": false}, {"id": "ur-diwan-e-ghalib", "title": "Diwan-e-Ghalib (دیوان غالب)", "author": "Mirza Ghalib", "lang": "ur", "file": "books/ur-diwan-e-ghalib.epub.b64", "source": "Internet Archive", "size": "1.2 MB", "cover": "covers/ur-diwan-e-ghalib.jpg.b64", "kids": false}, {"id": "es-don-quijote", "title": "Don Quijote", "author": "Miguel de Cervantes Saavedra", "lang": "es", "file": "books/es-don-quijote.epub.b64", "source": "Project Gutenberg", "size": "960 KB", "cover": "covers/es-don-quijote.jpg.b64", "kids": false}, {"id": "fr-comte-de-monte-cristo-t1", "title": "Le comte de Monte-Cristo, Tome I", "author": "Alexandre Dumas", "lang": "fr", "file": "books/fr-comte-de-monte-cristo-t1.epub.b64", "source": "Project Gutenberg", "size": "394 KB", "cover": "covers/fr-comte-de-monte-cristo-t1.jpg.b64", "kids": false}];
 const FREE_KEY = 'epubreader.freebooks.v1';
 function freeDownloaded() { try { return JSON.parse(localStorage.getItem(FREE_KEY) || '{}'); } catch (e) { return {}; } }
 function freeMarkDownloaded(freeId, libId) { const m = freeDownloaded(); m[freeId] = libId; try { localStorage.setItem(FREE_KEY, JSON.stringify(m)); } catch (e) {} }
 const FREE_GRAD = { te: 'linear-gradient(160deg,#7c2d12,#b45309)', hi: 'linear-gradient(160deg,#831843,#be185d)', en: 'linear-gradient(160deg,#0F2167,#1d4ed8)', kids: 'linear-gradient(160deg,#065f46,#059669)' };
 const FREE_LANG = { te:'తెలుగు', hi:'हिन्दी', en:'English', ta:'தமிழ்', kn:'ಕನ್ನಡ', ml:'മലയാളം', bn:'বাংলা', mr:'मराठी', ur:'اردو', gu:'ગુજરાતી', pa:'ਪੰਜਾਬੀ', or:'ଓଡ଼ିଆ', as:'অসমীয়া', es:'Español', fr:'Français', de:'Deutsch', pt:'Português', it:'Italiano', ru:'Русский', ja:'日本語', ko:'한국어', zh:'中文', ar:'العربية' };
 let freeFilter = 'all';
+let freeIndex = 0;
+const freeCoverCache = {};
+async function freeCoverUrl(b) {
+  if (!b.cover) return null;
+  if (freeCoverCache[b.id]) return freeCoverCache[b.id];
+  try {
+    const res = await fetch(b.cover); if (!res.ok) return null;
+    const txt = await res.text(); const bin = atob(txt.replace(/\s/g, ''));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/jpeg' }));
+    freeCoverCache[b.id] = url; return url;
+  } catch (e) { return null; }
+}
+function freeFiltered() { return FREE_BOOKS.filter(b => freeFilter === 'all' || b.lang === freeFilter); }
 function renderFreeShelf() {
   const shelf = $('#freeShelf'); if (!shelf) return;
   const chips = $('#freeChips');
@@ -5664,36 +5679,95 @@ function renderFreeShelf() {
     chips.innerHTML = '';
     [['all', 'All'], ...langs.map(c => [c, FREE_LANG[c] || c.toUpperCase()])].forEach(([c, label]) => {
       const chip = el('button', 'lang-chip' + (freeFilter === c ? ' active' : ''), label);
-      chip.onclick = () => { freeFilter = c; renderFreeShelf(); };
+      chip.onclick = () => { freeFilter = c; freeIndex = 0; renderFreeShelf(); };
       chips.appendChild(chip);
     });
   }
+  const books = freeFiltered();
+  freeIndex = Math.max(0, Math.min(freeIndex, books.length - 1));
   shelf.innerHTML = '';
-  const got = freeDownloaded();
-  FREE_BOOKS.filter(b => freeFilter === 'all' || b.lang === freeFilter).forEach(b => {
-    const card = el('div', 'free-card'); card.dataset.freeId = b.id;
-    const cov = el('div', 'free-cover'); cov.style.background = FREE_GRAD[b.kids ? 'kids' : b.lang] || ['linear-gradient(160deg,#164e63,#0891b2)','linear-gradient(160deg,#4a044e,#a21caf)','linear-gradient(160deg,#3f3f46,#71717a)','linear-gradient(160deg,#713f12,#ca8a04)'][[...b.lang].reduce((a,c)=>a+c.charCodeAt(0),0)%4];
+  const stage = el('div', 'free-stage'); stage.id = 'freeStage';
+  stage.setAttribute('role', 'listbox'); stage.setAttribute('aria-label', 'Free books carousel — swipe or tap a side book');
+  stage.tabIndex = 0;
+  books.forEach((b, i) => {
+    const card = el('div', 'free-card'); card.dataset.freeId = b.id; card.dataset.idx = i;
+    card.setAttribute('role', 'option');
+    const cov = el('div', 'free-cover');
+    cov.style.background = FREE_GRAD[b.kids ? 'kids' : b.lang] || ['linear-gradient(160deg,#164e63,#0891b2)','linear-gradient(160deg,#4a044e,#a21caf)','linear-gradient(160deg,#3f3f46,#71717a)','linear-gradient(160deg,#713f12,#ca8a04)'][[...b.lang].reduce((a,c)=>a+c.charCodeAt(0),0)%4];
     cov.appendChild(el('div', 'fc-lang', (FREE_LANG[b.lang] || b.lang) + (b.kids ? ' · Kids' : '')));
     cov.appendChild(el('div', 'fc-title', b.title));
     cov.appendChild(el('div', 'fc-author', b.author));
+    if (b.cover) {
+      const img = el('img', 'fc-img'); img.alt = b.title + ' cover'; img.draggable = false;
+      freeCoverUrl(b).then(u => { if (u) img.src = u; else img.remove(); });
+      cov.appendChild(img);
+    }
     card.appendChild(cov);
-    const meta = el('div', 'free-meta');
-    meta.appendChild(el('b', null, b.title));
-    meta.appendChild(document.createTextNode(b.author + ' · ' + (b.size || '')));
-    card.appendChild(meta);
-    const acts = el('div', 'free-actions');
-    const inLib = got[b.id] && library.some(x => x.id === got[b.id]);
-    const listen = el('button', 'free-btn listen', inLib ? '▶ Listen' : '▶ Listen');
-    const read = el('button', 'free-btn', inLib ? 'Open' : 'Read');
-    const share = el('button', 'free-btn free-share', '↗'); share.title = 'Share this book'; share.setAttribute('aria-label', 'Share ' + b.title);
-    listen.onclick = () => openFreeBook(b, true, listen);
-    read.onclick = () => openFreeBook(b, false, read);
-    share.onclick = () => shareFreeBook(b);
-    acts.appendChild(listen); acts.appendChild(read); acts.appendChild(share);
-    card.appendChild(acts);
-    card.appendChild(el('div', 'free-src', (inLib ? '✓ In your library · ' : '') + 'Source: ' + b.source));
-    shelf.appendChild(card);
+    card.onclick = () => { if (i !== freeIndex) { freeIndex = i; layoutFreeCarousel(); } };
+    stage.appendChild(card);
   });
+  const prev = el('button', 'free-nav prev', '‹'); prev.setAttribute('aria-label', 'Previous book');
+  const next = el('button', 'free-nav next', '›'); next.setAttribute('aria-label', 'Next book');
+  prev.onclick = () => { freeIndex = Math.max(0, freeIndex - 1); layoutFreeCarousel(); };
+  next.onclick = () => { freeIndex = Math.min(books.length - 1, freeIndex + 1); layoutFreeCarousel(); };
+  shelf.appendChild(stage); shelf.appendChild(prev); shelf.appendChild(next);
+  const detail = el('div', 'free-detail'); detail.id = 'freeDetail';
+  shelf.appendChild(detail);
+  // drag / swipe / wheel / keys
+  let dragX = null, dragMoved = 0;
+  stage.addEventListener('pointerdown', e => { dragX = e.clientX; dragMoved = 0; stage.setPointerCapture(e.pointerId); });
+  stage.addEventListener('pointermove', e => { if (dragX === null) return; dragMoved = e.clientX - dragX; });
+  stage.addEventListener('pointerup', e => {
+    if (dragX === null) return;
+    if (Math.abs(dragMoved) > 40) { freeIndex = Math.max(0, Math.min(books.length - 1, freeIndex + (dragMoved < 0 ? 1 : -1))); layoutFreeCarousel(); }
+    dragX = null;
+  });
+  stage.addEventListener('wheel', e => {
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 24) {
+      e.preventDefault();
+      freeIndex = Math.max(0, Math.min(books.length - 1, freeIndex + (e.deltaX > 0 ? 1 : -1)));
+      layoutFreeCarousel();
+    }
+  }, { passive: false });
+  stage.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') { freeIndex = Math.min(books.length - 1, freeIndex + 1); layoutFreeCarousel(); }
+    if (e.key === 'ArrowLeft') { freeIndex = Math.max(0, freeIndex - 1); layoutFreeCarousel(); }
+  });
+  layoutFreeCarousel();
+}
+function layoutFreeCarousel() {
+  const books = freeFiltered();
+  const stage = $('#freeStage'); if (!stage) return;
+  const wide = stage.clientWidth > 560;
+  const step = wide ? 150 : 104;
+  stage.querySelectorAll('.free-card').forEach(card => {
+    const off = (+card.dataset.idx) - freeIndex;
+    const abs = Math.abs(off);
+    card.style.transform = 'translate(-50%,-50%) translateX(' + (off * step) + 'px) translateZ(' + (-abs * 110) + 'px) rotateY(' + (off === 0 ? 0 : (off < 0 ? 44 : -44)) + 'deg) scale(' + (off === 0 ? 1.04 : 0.84) + ')';
+    card.style.zIndex = String(50 - abs);
+    card.style.opacity = abs > 3 ? '0' : '1';
+    card.style.filter = 'brightness(' + (off === 0 ? 1 : Math.max(0.55, 0.82 - abs * 0.09)) + ')';
+    card.style.pointerEvents = abs > 3 ? 'none' : 'auto';
+    card.classList.toggle('front', off === 0);
+    card.setAttribute('aria-selected', off === 0 ? 'true' : 'false');
+  });
+  const detail = $('#freeDetail'); if (!detail) return;
+  const b = books[freeIndex]; if (!b) { detail.innerHTML = ''; return; }
+  const got = freeDownloaded();
+  const inLib = got[b.id] && library.some(x => x.id === got[b.id]);
+  detail.innerHTML = '';
+  detail.appendChild(el('div', 'fd-title', b.title));
+  detail.appendChild(el('div', 'fd-author', b.author + ' · ' + (FREE_LANG[b.lang] || b.lang) + ' · ' + (b.size || '')));
+  const acts = el('div', 'free-actions');
+  const listen = el('button', 'free-btn listen', '▶ Listen');
+  const read = el('button', 'free-btn', inLib ? 'Open' : 'Read');
+  const share = el('button', 'free-btn free-share', '↗ Share'); share.setAttribute('aria-label', 'Share ' + b.title);
+  listen.onclick = () => openFreeBook(b, true, listen);
+  read.onclick = () => openFreeBook(b, false, read);
+  share.onclick = () => shareFreeBook(b);
+  acts.appendChild(listen); acts.appendChild(read); acts.appendChild(share);
+  detail.appendChild(acts);
+  detail.appendChild(el('div', 'free-src', (inLib ? '✓ In your library · ' : '') + 'Source: ' + b.source + ' · ' + (freeIndex + 1) + ' / ' + books.length));
 }
 async function openFreeBook(b, listen, btn) {
   const got = freeDownloaded();
@@ -5747,8 +5821,7 @@ function freeBookDeepLink() {
     if (!id) return;
     const b = FREE_BOOKS.find(x => x.id === id);
     if (!b) return;
-    const card = document.querySelector('.free-card[data-free-id="' + id + '"]');
-    if (card) { card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'center' }); card.classList.add('flash'); }
+    freeFilter = 'all'; freeIndex = Math.max(0, FREE_BOOKS.findIndex(x => x.id === id)); renderFreeShelf();
     toast('📚 ' + b.title + ' — opening your free book…', 3500);
     setTimeout(() => openFreeBook(b, false, null), 900);
   } catch (e) {}

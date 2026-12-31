@@ -649,3 +649,21 @@ body.listening .page .sentence.speaking { opacity: 1; }
 .lang-chip{flex:0 0 auto}
 .free-actions{flex:0 0 auto}
 #home>*{flex-shrink:0}
+
+/* Free Books 3D carousel (v3.14.1) */
+.free-shelf{position:relative;display:block;overflow:visible;padding:0}
+.free-stage{position:relative;height:340px;perspective:1100px;transform-style:preserve-3d;touch-action:pan-y;outline:none}
+.free-stage::after{content:'';position:absolute;left:50%;bottom:6px;width:min(72%,420px);height:26px;transform:translateX(-50%);background:radial-gradient(ellipse at center,rgba(0,0,0,.42),transparent 68%);pointer-events:none}
+.free-stage .free-card{position:absolute;left:50%;top:50%;width:176px;height:264px;padding:0;border:none;background:transparent;box-shadow:none;transition:transform .5s cubic-bezier(.22,.61,.36,1),opacity .5s,filter .5s;transform-style:preserve-3d;cursor:pointer}
+.free-stage .free-cover{position:relative;width:100%;height:100%;border-radius:10px;box-shadow:0 18px 34px rgba(0,0,0,.38);flex:none}
+.free-stage .fc-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:10px}
+.free-stage .free-card.front{cursor:default}
+.free-nav{position:absolute;top:132px;z-index:60;width:42px;height:42px;border-radius:50%;border:1px solid var(--border);background:var(--surface);color:var(--text);font-size:24px;line-height:1;box-shadow:0 4px 14px var(--shadow)}
+.free-nav.prev{left:2px}.free-nav.next{right:2px}
+.free-detail{text-align:center;padding:2px 12px 8px;max-width:460px;margin:0 auto}
+.fd-title{font-weight:800;font-size:17px;color:var(--text)}
+.fd-author{color:var(--muted);font-size:13px;margin:2px 0 10px}
+.free-detail .free-actions{max-width:360px;margin:0 auto}
+.free-detail .free-src{margin-top:8px}
+@media (min-width:700px){.free-stage{height:380px}.free-stage .free-card{width:204px;height:306px}.free-nav{top:160px}}
+@media (prefers-reduced-motion:reduce){.free-stage .free-card{transition:none}}
