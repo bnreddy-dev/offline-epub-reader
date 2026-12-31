@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.14.5';
+const APP_VERSION = '3.14.6';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -2602,6 +2602,22 @@ function normalizeForSpeech(text, lang) {
   s = s.replace(/https?:\/\/\S+|www\.\S+/gi, ' ');
   s = s.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, ' ');
   s = s.replace(/[\u00b9\u00b2\u00b3\u2070-\u2079\u2020\u2021]/g, ' ');
+  // v3.14.6 old Telugu orthography -> modern pronounceable (display unchanged):
+  // ardha-sunna ఁ dropped (వాఁడు->వాడు, ఆహాఁ->ఆహా), ఱ->ర (బుఱ్ఱ->బుర్ర),
+  // word-initial యె/యే/యి/వొ/వో -> ఎ/ఏ/ఇ/ఒ/ఓ (యేవిటి->ఏవిటి, వొచ్చింది->ఒచ్చింది)
+  if (/[\u0c00-\u0c7f]/.test(s)) {
+    s = s.replace(/\u0c01/g, '').replace(/\u0c31/g, '\u0c30').replace(/[\u200c\u200d\ufeff]/g, '');
+    s = s.replace(/(^|[\s"“”‘’«»(\[—–-])యె/g, '$1ఎ').replace(/(^|[\s"“”‘’«»(\[—–-])యే/g, '$1ఏ')
+         .replace(/(^|[\s"“”‘’«»(\[—–-])యి/g, '$1ఇ').replace(/(^|[\s"“”‘’«»(\[—–-])వొ/g, '$1ఒ')
+         .replace(/(^|[\s"“”‘’«»(\[—–-])వో/g, '$1ఓ');
+  }
+  // brackets: stage directions/asides read as a paused aside, never the
+  // bracket symbols; pure footnote/number brackets skipped entirely
+  s = s.replace(/[\(\[]([^)\]]{1,200})[\)\]]/g, (m, inner) => {
+    const t = inner.trim().replace(/[.।]+$/, '').trim();
+    if (!t || /^[\d\s.,*†‡]+$/.test(t)) return ' ';
+    return ', ' + t + ', ';
+  });
   // native digits (Telugu ౦-౯ / Devanagari ०-९) -> ASCII for all rules below
   s = s.replace(/[\u0c66-\u0c6f]/g, d => String(d.charCodeAt(0) - 0x0c66));
   s = s.replace(/[\u0966-\u096f]/g, d => String(d.charCodeAt(0) - 0x0966));
@@ -2695,11 +2711,11 @@ function normalizeForSpeech(text, lang) {
   s = s.replace(/["'“”‘’«»]/g, ' ');
   s = s.replace(/[()\[\]{}]/g, ', ');
   s = s.replace(/\.\.\.+|…/g, ', ');
-  s = s.replace(/\s[—–-]\s/g, ', ');
+  s = s.replace(/\s*[—–]\s*/g, ', ').replace(/\s-\s/g, ', ');
   s = s.replace(/[:;]/g, ', ');
   s = s.replace(/\//g, ' ');
   s = s.replace(/\s+,/g, ',').replace(/,(\s*,)+/g, ',').replace(/\s+/g, ' ').trim();
-  s = s.replace(/^,\s*/, '').replace(/,\s*([.!?।])$/, '$1');
+  s = s.replace(/^,\s*/, '').replace(/,\s*([.!?।])$/, '$1').replace(/,\s*$/, '');
   return s;
 }
 function decimalWords(n, code) {
