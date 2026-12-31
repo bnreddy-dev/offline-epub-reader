@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.14.2';
+const APP_VERSION = '3.14.3';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -469,8 +469,8 @@ const GT_CHARS_PER_SEC = 10.5;    // measured: ~130 chars -> ~11.4s of audio
    (slow -> 1.30 lift = ~13.5 cps natural), en-IN 12.8 cps (already
    natural ~143 wpm -> 1.10 only, 1.30 would rush ~186 wpm).
    Baseline multiplies the user's speed setting; pitch preserved. */
-const GOOGLE_BASE_LIFT = { te: 1.30, hi: 1.30, en: 1.10 };
-function googleBaseLift(lang) { return GOOGLE_BASE_LIFT[langCode(lang)] || 1.15; }
+const GOOGLE_BASE_LIFT = { te: 1.20, hi: 1.20, en: 1.0 }; // v3.14.3 gentler: user said too fast
+function googleBaseLift(lang) { return GOOGLE_BASE_LIFT[langCode(lang)] || 1.05; }
 let gtLastFetchAt = 0;
 
 function langCode(lang) { return (lang || 'en').toLowerCase().slice(0, 2); }
@@ -1937,7 +1937,7 @@ async function piperWorker() {
           const ids=raw;
           const feeds={input:new ort.Tensor('int64',BigInt64Array.from(ids.map(BigInt)),[1,ids.length]),
             input_lengths:new ort.Tensor('int64',BigInt64Array.from([BigInt(ids.length)]),[1]),
-            scales:new ort.Tensor('float32',Float32Array.from([cfg.inference.noise_scale*(m.noiseMul||1),(cfg.inference.length_scale||1)/((m.rate||1)*1.30),cfg.inference.noise_w*(m.noiseMul||1)]),[3])};
+            scales:new ort.Tensor('float32',Float32Array.from([cfg.inference.noise_scale*(m.noiseMul||1),(cfg.inference.length_scale||1)/((m.rate||1)*1.18),cfg.inference.noise_w*(m.noiseMul||1)]),[3])};
           if(sess.inputNames.includes('sid')) feeds.sid=new ort.Tensor('int64',BigInt64Array.from([BigInt(m.speaker||0)]),[1]);
           const res=await sess.run(feeds);
           const audio=res[sess.outputNames[0]].data;
@@ -2328,7 +2328,7 @@ async function prefetchFrom(startIdx, warm) {
       const key = prefetchKey(chapter, idx);
       if (NEURAL.prefetch.has(key)) continue;
       const cancelled = () => myToken !== NEURAL.prefetchToken || chapter !== state.currentChapter;
-      const p = synthesizeNeural(s.text, lang, { rate, cancelled, keyIdx: idx, keyChapter: chapter, background: true, sentence: s });
+      const p = synthesizeNeural(s.text, sentenceLang(s.text, lang), { rate, cancelled, keyIdx: idx, keyChapter: chapter, background: true, sentence: s });
       NEURAL.prefetch.set(key, p);
       jobs.push(p.then(res => { if (!cancelled() && (state.playing || warm)) NEURAL.prefetch.set(key, res); }).catch(() => { NEURAL.prefetch.delete(key); }));
       continue;
@@ -2336,7 +2336,7 @@ async function prefetchFrom(startIdx, warm) {
     const key = prefetchKey(chapter, idx);
     if (NEURAL.prefetch.has(key)) continue;
     const cancelled = () => myToken !== NEURAL.prefetchToken || chapter !== state.currentChapter;
-    const p = synthesizeNeural(s.text, lang, { rate, cancelled, keyIdx: idx, keyChapter: chapter, background: true, sentence: s });
+    const p = synthesizeNeural(s.text, sentenceLang(s.text, lang), { rate, cancelled, keyIdx: idx, keyChapter: chapter, background: true, sentence: s });
     NEURAL.prefetch.set(key, p);
     jobs.push(p.then(res => { if (!cancelled() && (state.playing || warm)) NEURAL.prefetch.set(key, res); }).catch(() => { NEURAL.prefetch.delete(key); }));
   }
@@ -2378,24 +2378,45 @@ function markWordByIndex(idx) {
 /* ---------------- language detection (spec §6.1) ---------------- */
 function detectScriptLang(text) {
   if (!text) return 'en';
-  let te = 0, hi = 0, lat = 0;
-  for (const ch of text.slice(0, 2000)) {
+  const counts = {};
+  const bump = (k) => { counts[k] = (counts[k] || 0) + 1; };
+  for (const ch of text.slice(0, 4000)) {
     const c = ch.codePointAt(0);
-    if (c >= 0x0C00 && c <= 0x0C7F) te++;
-    else if (c >= 0x0900 && c <= 0x097F) hi++;
-    else if ((c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A)) lat++;
+    if (c >= 0x0C00 && c <= 0x0C7F) bump('te');
+    else if (c >= 0x0900 && c <= 0x097F) bump('hi');
+    else if (c >= 0x0980 && c <= 0x09FF) bump('bn');
+    else if (c >= 0x0B80 && c <= 0x0BFF) bump('ta');
+    else if (c >= 0x0C80 && c <= 0x0CFF) bump('kn');
+    else if (c >= 0x0D00 && c <= 0x0D7F) bump('ml');
+    else if (c >= 0x0A80 && c <= 0x0AFF) bump('gu');
+    else if (c >= 0x0A00 && c <= 0x0A7F) bump('pa');
+    else if (c >= 0x0B00 && c <= 0x0B7F) bump('or');
+    else if (c >= 0x0600 && c <= 0x06FF) bump('ur');
+    else if (c >= 0x0D80 && c <= 0x0DFF) bump('si');
+    else if ((c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A)) bump('en');
   }
-  if (te > hi && te > lat) return 'te';
-  if (hi > te && hi > lat) return 'hi';
-  return 'en';
+  let best = 'en', bestN = 0;
+  for (const k in counts) if (counts[k] > bestN) { best = k; bestN = counts[k]; }
+  return best;
 }
+const LANG_NAMES = { telugu:'te', hindi:'hi', english:'en', bengali:'bn', bangla:'bn', tamil:'ta', kannada:'kn', malayalam:'ml', marathi:'mr', gujarati:'gu', punjabi:'pa', odia:'or', oriya:'or', urdu:'ur', spanish:'es', french:'fr', german:'de', portuguese:'pt', italian:'it', sinhala:'si', nepali:'ne' };
 function normaliseLang(raw) {
   if (!raw) return null;
-  const l = String(raw).toLowerCase();
-  if (l.indexOf('te') === 0 || l.indexOf('telugu') >= 0) return 'te';
-  if (l.indexOf('hi') === 0 || l.indexOf('hindi') >= 0) return 'hi';
-  if (l.indexOf('en') === 0 || l.indexOf('english') >= 0) return 'en';
-  return null;
+  const l = String(raw).trim().toLowerCase();
+  if (LANG_NAMES[l]) return LANG_NAMES[l];
+  const m = l.match(/^([a-z]{2,3})([-_]|$)/);
+  return m ? m[1].slice(0, 2) : null;
+}
+let pendingLangHint = null; // v3.14.3: shelf catalog language for the next open
+const SCRIPT_FAMILY = { hi:['hi','mr','ne'], ur:['ur','fa','ar','ps'], en:['en','es','fr','de','pt','it','nl','id','ms','vi','tr','sw'] };
+function resolveBookLang(hint, metaLang, sampleText) {
+  const script = sampleText ? detectScriptLang(sampleText) : null;
+  const declared = normaliseLang(hint) || normaliseLang(metaLang);
+  if (script && script !== 'en') {
+    if (declared && (SCRIPT_FAMILY[script] || [script]).includes(declared)) return declared;
+    return script; // body script beats wrong/missing metadata
+  }
+  return declared || script || 'en';
 }
 
 /* ---------------- sentence splitting (Telugu danda + English + Hindi) ---------------- */
@@ -2754,12 +2775,13 @@ async function openEpub(arrayBuffer, fileName) {
   const title = (md.title || fileName || 'Untitled').toString().replace(/\.epub$/i, '');
   const author = (md.creator || 'Unknown author').toString();
   const subtitle = (md.description || '').toString().slice(0, 200);
-  const lang = normaliseLang(md.language) || null;
+  const hint = pendingLangHint; pendingLangHint = null;
+  const lang = normaliseLang(hint) || normaliseLang(md.language) || null;
   const coverUrl = await coverToDataUrl(await getCoverUrl(book).catch(() => null));
   const tocFlat = [];
   (function walk(items) { (items || []).forEach(it => { tocFlat.push(it); if (it.subitems) walk(it.subitems); }); })(book.navigation.toc || []);
   const hrefToSpine = {};
-  book.spine.items.forEach((it, i) => { hrefToSpine[it.href] = i; hrefToSpine[it.href.split('#')[0]] = i; });
+  book.spine.items.forEach((it, i) => { const h = it.href || it.url || ''; if (h) { hrefToSpine[h] = i; hrefToSpine[h.split('#')[0]] = i; } });
   const chapters = [];
   const seen = new Set();
   tocFlat.forEach(it => {
@@ -2772,7 +2794,7 @@ async function openEpub(arrayBuffer, fileName) {
   if (!chapters.length) {
     book.spine.items.forEach((it, i) => {
       if (it.linear === 'no') return;
-      chapters.push({ title: 'Part ' + (chapters.length + 1), href: it.href, spineIndex: i, kind: 'chapter', mood: null });
+      chapters.push({ title: 'Part ' + (chapters.length + 1), href: it.href || it.url || '', spineIndex: i, kind: 'chapter', mood: null });
     });
   }
   const id = bookIdFor(title, author);
@@ -2780,15 +2802,14 @@ async function openEpub(arrayBuffer, fileName) {
   state.meta = { id, title, author, subtitle, language: lang || 'en', description: subtitle, coverUrl, fileName, size: arrayBuffer.byteLength };
   state.chapters = chapters;
   state.currentChapter = 0; state.sentenceIndex = 0; state.cacheCount = 0;
-  if (!lang) {
-    // v3.6.6 (secondary c): chapter 0 is often cover/title/front matter
-    // (English), so sampling it misdetects a Hindi book as 'en' and routes
-    // it down the Kokoro English-voice path. Sample the first NARRATABLE
-    // chapter instead — the body text, not the cover. (PDF sampling, first
-    // 3 pages, is left as-is: changing it is higher-risk and out of scope.)
+  {
+    // v3.14.3: ALWAYS verify against body script — shelf EPUBs often have
+    // no dc:language (bn/hi/ta/te Archive books) or a wrong one, and the
+    // catalog hint must reach narration. Sample first NARRATABLE chapter
+    // (not cover/front matter).
     const narr = nextNarratableChapter(0);
     const first = await loadChapterText(narr != null ? narr : 0).catch(() => null);
-    if (first) state.meta.language = detectScriptLang(first.paras.map(p => p.text).join(' '));
+    state.meta.language = resolveBookLang(hint, md.language, first ? first.paras.map(p => p.text).join(' ') : '');
   }
   await registerBook();
   // v3.4 (fix f): detect the book's genre from the book itself — never
@@ -3234,7 +3255,19 @@ window.addEventListener('offline', () => {
   warmVoiceForBook(); // load Piper + synth upcoming sentences offline
 });
 function langDisplayName(code) {
-  return code === 'te' ? 'Telugu' : code === 'hi' ? 'Hindi' : 'English';
+  return ({ te:'Telugu', hi:'Hindi', en:'English', bn:'Bengali', ta:'Tamil', kn:'Kannada', ml:'Malayalam', mr:'Marathi', gu:'Gujarati', pa:'Punjabi', or:'Odia', ur:'Urdu', es:'Spanish', fr:'French', de:'German', pt:'Portuguese', it:'Italian', si:'Sinhala', ne:'Nepali' })[langCode(code)] || String(code||'').toUpperCase();
+}
+/* v3.14.3: per-sentence language — an English DEDICATION inside a Telugu
+   book reads in English voice; Telugu chapters stay Telugu. Short lines
+   (names/numbers) inherit the book language to avoid voice flip-flop. */
+function sentenceLang(text, bookLang) {
+  const book = langCode(bookLang || 'en');
+  const t = String(text || '');
+  const letters = (t.match(/[\p{L}]/gu) || []).length;
+  if (letters < 12) return book;
+  const script = detectScriptLang(t);
+  if (script !== 'en') return (SCRIPT_FAMILY[script] || [script]).includes(book) ? book : script;
+  return (SCRIPT_FAMILY.en || []).includes(book) ? book : 'en';
 }
 async function prepareVoiceForBook() {
   if (!state.meta) return;
@@ -3459,12 +3492,7 @@ async function warmChapterAudio(chIdx, token, showBar) {
   // Phase A warms the first 12 needed sentences with the bar, then the
   // bar says ready and the rest loads quietly in the background —
   // chapter by chapter, never one long blocking "Preparing…".
-  const rateFor = (sn) => {
-    const genre = GENRES[currentGenre()] || GENRES.thriller;
-    const moodRule = MOODS[sn.mood || mood] || MOODS.neutral;
-    const gm = (MOODS[genre.mood] || MOODS.neutral).speed;
-    return clamp(state.speed * genre.base * (moodRule.speed / gm), 0.4, 2.5);
-  };
+  const rateFor = (sn) => clamp(state.speed, 0.4, 2.5); // v3.14.3: no genre/mood stacking on engine baseline lifts
   const cachedFlags = await Promise.all(sentences.map(async (sn) => {
     const clean = sanitizeForSpeech(sn.text, lang);
     if (!hasSpeakable(clean)) return true;
@@ -4038,7 +4066,10 @@ function applyPageLayout() {
   // stretched sheet). Band 1.35-1.6; the page centers on the desk.
   let w = availW;
   let h = Math.min(availH, w * 1.6);
-  if (h / w < 1.35) w = h / 1.35;
+  // v3.14.3: laptop page held too little text — ratio band forced a
+  // narrow page on wide short screens. Desktop fills the desk wider.
+  const minRatio = deviceClass() === 'desktop' ? (two ? 1.12 : 1.22) : 1.35;
+  if (h / w < minRatio) w = h / minRatio;
   w = Math.max(120, w); h = Math.max(180, h);
   const top = immersive ? Math.round(wrapH * 0.30) : Math.max(0, (wrapH - h) / 2);
   const left0 = two ? (wrapW - (2 * w + gap)) / 2 : (wrapW - w) / 2;
@@ -4676,7 +4707,8 @@ async function speakCurrent() {
   const s = state.sentences[state.sentenceIndex];
   if (!s) { advanceChapterOrStop(); return; }
   if (s.image) { state.sentenceIndex++; setTimeout(() => speakCurrent(), 150); return; }
-  const lang = state.meta ? state.meta.language : 'en';
+  const lang = sentenceLang(s.text, state.meta ? state.meta.language : 'en');
+  state.currentLang = lang;
   buildSentenceSpans();
   scrollToSentence();
   setMood(s.mood);
@@ -5225,7 +5257,7 @@ function updateAudioBar() {
   state._tlChapter = state.currentChapter;
   state._tlLast = shown;
   state._tlLastIdx = state.sentenceIndex;
-  info.textContent = (ch ? ch.title : '') + ' · ' + state.sentenceIndex + '/' + total + ' · ' + fmtTime(shown) + ' left in chapter';
+  info.textContent = langDisplayName(state.currentLang || state.meta.language) + ' · ' + (ch ? ch.title : '') + ' · ' + state.sentenceIndex + '/' + total + ' · ' + fmtTime(shown) + ' left in chapter';
 }
 function timeRemainingBook() {
   let secs = 0;
@@ -5428,7 +5460,10 @@ function applyTheme() {
 function applyFont() {
   document.body.classList.remove('font-serif', 'font-sans', 'font-telugu');
   document.body.classList.add('font-' + (settings.font || 'serif'));
-  const fs = [15, 17, 18, 20, 22][clamp(settings.fontSize - 1, 0, 4)];
+  // v3.14.3: laptop/desktop text was too small — wide screens get a
+  // larger scale at the same user step (setting still respected).
+  const wide = window.innerWidth >= 1024;
+  const fs = (wide ? [16, 18, 19, 21, 23] : [15, 17, 18, 20, 22])[clamp(settings.fontSize - 1, 0, 4)];
   const lh = [1.5, 1.7, 1.9][clamp(settings.lineSpacing - 1, 0, 2)];
   document.documentElement.style.setProperty('--fs', fs + 'px');
   document.documentElement.style.setProperty('--lh', lh);
@@ -5829,6 +5864,7 @@ function layoutFreeCarousel() {
 async function openFreeBook(b, listen, btn) {
   const got = freeDownloaded();
   if (got[b.id] && library.some(x => x.id === got[b.id])) {
+    pendingLangHint = b.lang;
     await reopenBook(got[b.id]);
     if (listen) setTimeout(() => { if (!state.playing) playNarration(); }, 700);
     return;
@@ -5851,6 +5887,7 @@ async function openFreeBook(b, listen, btn) {
       blob = new Blob([bytes], { type: 'application/epub+zip' });
     }
     const file = new File([blob], b.id + '.epub', { type: 'application/epub+zip' });
+    pendingLangHint = b.lang;
     await handleFile(file);
     if (state.meta) freeMarkDownloaded(b.id, state.meta.id);
     renderFreeShelf();
@@ -6433,7 +6470,8 @@ async function updateVoicePanel() {
   const status = NEURAL.status ? '<p class="voice-status">' + esc(NEURAL.status) + '</p>' : '';
   let html = '<h3>Voices</h3>' +
     '<p>Auto: online, a natural voice reads; offline, your downloaded voice reads first, phone voice only if needed.</p>' +
-    '<p>Region: <b>' + esc(reg.region) + '</b> (from timezone ' + esc(reg.tz || '—') + '). English uses ' + esc(googleLangTag('en')) + '.</p>';
+    '<p>Region: <b>' + esc(reg.region) + '</b> (from timezone ' + esc(reg.tz || '—') + '). English uses ' + esc(googleLangTag('en')) + '.</p>' +
+    (state.meta ? '<p>Detected book language: <b>' + esc(langDisplayName(state.meta.language)) + '</b>' + (state.currentLang && state.currentLang !== langCode(state.meta.language) ? ' · this line: <b>' + esc(langDisplayName(state.currentLang)) + '</b>' : '') + '</p>' : '');
   // v3.14: language first — chips, then ONLY that language's voices.
   const langSet = new Set(['te', 'hi', 'en']);
   FREE_BOOKS.forEach(b => langSet.add(b.lang));
@@ -7061,7 +7099,7 @@ function wire() {
     lastWinW = window.innerWidth; lastWinH = window.innerHeight;
     if (dw < 2 && dh < 150) return; // mobile URL-bar show/hide — not a real resize
     clearTimeout(resizeT);
-    resizeT = setTimeout(() => { if (state.meta && settings.direction === 'horizontal') paginate(); if (state.meta) scheduleSettle(); }, 200);
+    resizeT = setTimeout(() => { applyFont(); if (state.meta && settings.direction === 'horizontal') paginate(); if (state.meta) scheduleSettle(); }, 200);
   });
 
   /* ================= v3.1 wiring ================= */

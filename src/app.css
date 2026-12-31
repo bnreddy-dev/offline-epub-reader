@@ -404,7 +404,8 @@ body.focus-mode .focus-exit-btn { display: inline-flex; }
   .drawer { width: 320px; }
   .audio-bar { justify-content: center; }
   .play-below { display: none; } /* desktop: the audio bar's play button is enough; the freed height makes the page taller */
-  .page-content { padding: 48px 56px 60px; }
+  .page-content { padding: 34px 42px 42px; }
+  .rd p { margin: 0 0 .7em; }
 }
 @media (pointer: coarse) {
   .mini-btn { min-height: 40px; }
