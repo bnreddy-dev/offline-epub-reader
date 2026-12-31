@@ -618,3 +618,34 @@ body.listening .page .sentence.speaking { opacity: 1; }
 
 .net-pill{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);right:64px;z-index:120;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(20,20,20,.55);color:#7ee2a0;pointer-events:none;backdrop-filter:blur(4px)}
 .net-pill.off{color:#ffb3a0}
+
+/* ---------- Free Books shelf (v3.14) ---------- */
+.free-head { margin: 22px 0 10px; }
+.free-title { margin: 0; font-size: 17px; text-transform: none; letter-spacing: 0; color: var(--text); }
+.free-sub { color: var(--muted); font-size: 13px; }
+.free-shelf { display: flex; gap: 12px; overflow-x: auto; padding: 4px 2px 12px; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; }
+.free-card { flex: 0 0 148px; scroll-snap-align: start; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; box-shadow: 0 2px 8px var(--shadow); display: flex; flex-direction: column; gap: 6px; }
+.free-card.flash { outline: 3px solid var(--accent); }
+.free-cover { height: 150px; border-radius: 8px; display: flex; flex-direction: column; justify-content: space-between; padding: 10px; color: #fff8ec; overflow: hidden; }
+.free-cover .fc-lang { font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; opacity: .9; }
+.free-cover .fc-title { font-family: Georgia, "Noto Serif Telugu", serif; font-weight: 700; font-size: 17px; line-height: 1.25; }
+.free-cover .fc-author { font-size: 11px; opacity: .92; }
+.free-meta { font-size: 12px; color: var(--muted); min-height: 30px; }
+.free-meta b { color: var(--text); font-size: 13px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.free-actions { display: flex; gap: 6px; margin-top: auto; }
+.free-btn { flex: 1; min-height: 40px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); font-weight: 700; font-size: 13px; padding: 6px 4px; }
+.free-btn.listen { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.free-btn:disabled { opacity: .55; }
+.free-share { flex: 0 0 40px; }
+.free-src { font-size: 10px; color: var(--muted); }
+.free-foot { color: var(--muted); font-size: 12px; margin: 2px 0 6px; }
+.lang-chips{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;-webkit-overflow-scrolling:touch}
+.lang-chip{flex:0 0 auto;min-height:42px;padding:8px 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);font-weight:600;font-size:14px}
+.lang-chip.active{background:var(--accent);color:var(--accent-text);border-color:var(--accent)}
+.free-chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;-webkit-overflow-scrolling:touch}
+.free-shelf,.free-chips,.lang-chips{align-items:flex-start}
+.free-card{flex:0 0 148px;height:auto}
+.free-cover{flex:0 0 150px}
+.lang-chip{flex:0 0 auto}
+.free-actions{flex:0 0 auto}
+#home>*{flex-shrink:0}

@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.13.10';
+const APP_VERSION = '3.14.0';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1837,9 +1837,8 @@ function regionInfo() {
   return { region: 'IN', tz, source: 'default' };
 }
 function googleLangTag(code) {
-  if (code === 'hi') return 'hi';
-  if (code === 'te') return 'te';
-  return 'en-' + regionInfo().region; // region-matched English, e.g. en-IN
+  if (code === 'en') return 'en-' + regionInfo().region; // region-matched English, e.g. en-IN
+  return code; // any language: Google online voice by its code (te, hi, ta, bn, es…)
 }
 const GOOGLE_TE_SPEAKERS = ['tef_05691','tef_08318','tef_01908','tef_05994','tef_06625','tef_04261','tef_04830','tef_07789','tef_09281','tef_03689','tef_06869','tef_05705','tef_05181','tef_09935','tef_08664','tef_04213','tef_06008','tef_03910','tef_01033','tef_06566','tef_05484','tef_08712','tef_06928','tef_02828','tem_00682','tem_03338','tem_04272','tem_09015','tem_02812','tem_08680','tem_06359','tem_02769','tem_07220','tem_00974','tem_05479','tem_05425','tem_09222','tem_04771','tem_08377'];
 let googleTeOpen = false;
@@ -5472,7 +5471,7 @@ function setDirection(dir) {
 function showScreen(name) {
   $('#home').classList.toggle('hidden', name !== 'home');
   $('#reader').classList.toggle('hidden', name !== 'reader');
-  if (name === 'home') { renderLibrary(); renderContinueCard(); renderStats(); }
+  if (name === 'home') { renderLibrary(); renderContinueCard(); renderStats(); renderFreeShelf(); }
   updateMiniPlayer();
 }
 /* v3.10.7 (user, 2026-12-24): back from a book goes to book
@@ -5645,6 +5644,116 @@ async function deleteBookEverywhere(id) {
   renderLibrary(); renderContinueCard(); updateMiniPlayer();
   toast('Book removed');
 }
+/* ---------------- Free Books shelf (v3.14) ----------------
+   Famous public-domain / openly-licensed books, hosted same-origin
+   (books/*.epub on GitHub Pages) so download never hits CORS and
+   costs nothing. Tap Listen/Read -> download once -> library ->
+   narration with the existing voices. Share = deep link ?book=id. */
+const FREE_BOOKS = [{"id": "te-kanyasulkam", "title": "Kanyasulkam (కన్యాశుల్కము)", "author": "Gurajada Apparao", "lang": "te", "file": "books/te-kanyasulkam.epub.b64", "source": "Internet Archive", "size": "413 KB", "kids": false}, {"id": "te-ganapati", "title": "Ganapati (గణపతి)", "author": "Chilakamarti Lakshminarasimham", "lang": "te", "file": "books/te-ganapati.epub.b64", "source": "Internet Archive", "size": "468 KB", "kids": false}, {"id": "te-himabindu", "title": "Himabindu (హిమబిందు)", "author": "Adivi Bapiraju", "lang": "te", "file": "books/te-himabindu.epub.b64", "source": "Internet Archive", "size": "494 KB", "kids": false}, {"id": "te-narayanarao", "title": "Narayanarao (నారాయణరావు)", "author": "Adivi Bapiraju", "lang": "te", "file": "books/te-narayanarao.epub.b64", "source": "Internet Archive", "size": "512 KB", "kids": false}, {"id": "hi-godan", "title": "Godan (गोदान)", "author": "Premchand", "lang": "hi", "file": "books/hi-godan.epub.b64", "source": "Internet Archive", "size": "697 KB", "kids": false}, {"id": "hi-nirmala", "title": "Nirmala (निर्मला)", "author": "Premchand", "lang": "hi", "file": "books/hi-nirmala.epub.b64", "source": "Internet Archive", "size": "362 KB", "kids": false}, {"id": "hi-gaban", "title": "Gaban (गबन)", "author": "Premchand", "lang": "hi", "file": "books/hi-gaban.epub.b64", "source": "Internet Archive", "size": "670 KB", "kids": false}, {"id": "en-pride-and-prejudice", "title": "Pride and Prejudice", "author": "Jane Austen", "lang": "en", "file": "books/en-pride-and-prejudice.epub.b64", "source": "Project Gutenberg", "size": "597 KB", "kids": false}, {"id": "en-alice-in-wonderland", "title": "Alice's Adventures in Wonderland", "author": "Lewis Carroll", "lang": "en", "file": "books/en-alice-in-wonderland.epub.b64", "source": "Project Gutenberg", "size": "133 KB", "kids": true}, {"id": "en-adventures-of-sherlock-holmes", "title": "The Adventures of Sherlock Holmes", "author": "Arthur Conan Doyle", "lang": "en", "file": "books/en-adventures-of-sherlock-holmes.epub.b64", "source": "Project Gutenberg", "size": "304 KB", "kids": false}, {"id": "en-frankenstein", "title": "Frankenstein", "author": "Mary Wollstonecraft Shelley", "lang": "en", "file": "books/en-frankenstein.epub.b64", "source": "Project Gutenberg", "size": "287 KB", "kids": false}, {"id": "en-treasure-island", "title": "Treasure Island", "author": "Robert Louis Stevenson", "lang": "en", "file": "books/en-treasure-island.epub.b64", "source": "Project Gutenberg", "size": "267 KB", "kids": true}, {"id": "en-little-women", "title": "Little Women", "author": "Louisa May Alcott", "lang": "en", "file": "books/en-little-women.epub.b64", "source": "Project Gutenberg", "size": "545 KB", "kids": false}, {"id": "en-gitanjali", "title": "Gitanjali", "author": "Rabindranath Tagore", "lang": "en", "file": "books/en-gitanjali.epub.b64", "source": "Project Gutenberg", "size": "101 KB", "kids": false}, {"id": "bn-devdas", "title": "Devdas (দেবদাস)", "author": "Sarat Chandra Chattopadhyay", "lang": "bn", "file": "books/bn-devdas.epub.b64", "source": "Internet Archive", "size": "166 KB", "kids": false}, {"id": "bn-palli-samaj", "title": "Palli Samaj (পল্লীসমাজ)", "author": "Sarat Chandra Chattopadhyay", "lang": "bn", "file": "books/bn-palli-samaj.epub.b64", "source": "Internet Archive", "size": "222 KB", "kids": false}, {"id": "ta-ponniyin-selvan", "title": "Ponniyin Selvan (பொன்னியின் செல்வன்)", "author": "Kalki Krishnamurthy", "lang": "ta", "file": "books/ta-ponniyin-selvan.epub.b64", "source": "Internet Archive", "size": "3.2 MB", "kids": false}, {"id": "ta-bharathiyar-poems", "title": "Bharathiyar Poems (பாரதியார் கவிதைகள்)", "author": "Subramania Bharathiyar", "lang": "ta", "file": "books/ta-bharathiyar-poems.epub.b64", "source": "Internet Archive", "size": "554 KB", "kids": false}, {"id": "ur-diwan-e-ghalib", "title": "Diwan-e-Ghalib (دیوان غالب)", "author": "Mirza Ghalib", "lang": "ur", "file": "books/ur-diwan-e-ghalib.epub.b64", "source": "Internet Archive", "size": "1.2 MB", "kids": false}, {"id": "es-don-quijote", "title": "Don Quijote", "author": "Miguel de Cervantes Saavedra", "lang": "es", "file": "books/es-don-quijote.epub.b64", "source": "Project Gutenberg", "size": "960 KB", "kids": false}, {"id": "fr-comte-de-monte-cristo-t1", "title": "Le comte de Monte-Cristo, Tome I", "author": "Alexandre Dumas", "lang": "fr", "file": "books/fr-comte-de-monte-cristo-t1.epub.b64", "source": "Project Gutenberg", "size": "394 KB", "kids": false}];
+const FREE_KEY = 'epubreader.freebooks.v1';
+function freeDownloaded() { try { return JSON.parse(localStorage.getItem(FREE_KEY) || '{}'); } catch (e) { return {}; } }
+function freeMarkDownloaded(freeId, libId) { const m = freeDownloaded(); m[freeId] = libId; try { localStorage.setItem(FREE_KEY, JSON.stringify(m)); } catch (e) {} }
+const FREE_GRAD = { te: 'linear-gradient(160deg,#7c2d12,#b45309)', hi: 'linear-gradient(160deg,#831843,#be185d)', en: 'linear-gradient(160deg,#0F2167,#1d4ed8)', kids: 'linear-gradient(160deg,#065f46,#059669)' };
+const FREE_LANG = { te:'తెలుగు', hi:'हिन्दी', en:'English', ta:'தமிழ்', kn:'ಕನ್ನಡ', ml:'മലയാളം', bn:'বাংলা', mr:'मराठी', ur:'اردو', gu:'ગુજરાતી', pa:'ਪੰਜਾਬੀ', or:'ଓଡ଼ିଆ', as:'অসমীয়া', es:'Español', fr:'Français', de:'Deutsch', pt:'Português', it:'Italiano', ru:'Русский', ja:'日本語', ko:'한국어', zh:'中文', ar:'العربية' };
+let freeFilter = 'all';
+function renderFreeShelf() {
+  const shelf = $('#freeShelf'); if (!shelf) return;
+  const chips = $('#freeChips');
+  if (chips) {
+    const langs = [...new Set(FREE_BOOKS.map(b => b.lang))];
+    chips.innerHTML = '';
+    [['all', 'All'], ...langs.map(c => [c, FREE_LANG[c] || c.toUpperCase()])].forEach(([c, label]) => {
+      const chip = el('button', 'lang-chip' + (freeFilter === c ? ' active' : ''), label);
+      chip.onclick = () => { freeFilter = c; renderFreeShelf(); };
+      chips.appendChild(chip);
+    });
+  }
+  shelf.innerHTML = '';
+  const got = freeDownloaded();
+  FREE_BOOKS.filter(b => freeFilter === 'all' || b.lang === freeFilter).forEach(b => {
+    const card = el('div', 'free-card'); card.dataset.freeId = b.id;
+    const cov = el('div', 'free-cover'); cov.style.background = FREE_GRAD[b.kids ? 'kids' : b.lang] || ['linear-gradient(160deg,#164e63,#0891b2)','linear-gradient(160deg,#4a044e,#a21caf)','linear-gradient(160deg,#3f3f46,#71717a)','linear-gradient(160deg,#713f12,#ca8a04)'][[...b.lang].reduce((a,c)=>a+c.charCodeAt(0),0)%4];
+    cov.appendChild(el('div', 'fc-lang', (FREE_LANG[b.lang] || b.lang) + (b.kids ? ' · Kids' : '')));
+    cov.appendChild(el('div', 'fc-title', b.title));
+    cov.appendChild(el('div', 'fc-author', b.author));
+    card.appendChild(cov);
+    const meta = el('div', 'free-meta');
+    meta.appendChild(el('b', null, b.title));
+    meta.appendChild(document.createTextNode(b.author + ' · ' + (b.size || '')));
+    card.appendChild(meta);
+    const acts = el('div', 'free-actions');
+    const inLib = got[b.id] && library.some(x => x.id === got[b.id]);
+    const listen = el('button', 'free-btn listen', inLib ? '▶ Listen' : '▶ Listen');
+    const read = el('button', 'free-btn', inLib ? 'Open' : 'Read');
+    const share = el('button', 'free-btn free-share', '↗'); share.title = 'Share this book'; share.setAttribute('aria-label', 'Share ' + b.title);
+    listen.onclick = () => openFreeBook(b, true, listen);
+    read.onclick = () => openFreeBook(b, false, read);
+    share.onclick = () => shareFreeBook(b);
+    acts.appendChild(listen); acts.appendChild(read); acts.appendChild(share);
+    card.appendChild(acts);
+    card.appendChild(el('div', 'free-src', (inLib ? '✓ In your library · ' : '') + 'Source: ' + b.source));
+    shelf.appendChild(card);
+  });
+}
+async function openFreeBook(b, listen, btn) {
+  const got = freeDownloaded();
+  if (got[b.id] && library.some(x => x.id === got[b.id])) {
+    await reopenBook(got[b.id]);
+    if (listen) setTimeout(() => { if (!state.playing) playNarration(); }, 700);
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = '0%'; }
+  try {
+    const res = await fetch(b.file);
+    if (!res.ok) throw new Error('download ' + res.status);
+    const total = +(res.headers.get('content-length') || 0);
+    let blob;
+    if (res.body && res.body.getReader) {
+      const reader = res.body.getReader(); const chunks = []; let gotBytes = 0;
+      for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); gotBytes += value.length; if (btn && total) btn.textContent = Math.round(gotBytes / total * 100) + '%'; }
+      blob = new Blob(chunks, { type: 'application/epub+zip' });
+    } else blob = await res.blob();
+    if (/\.b64$/.test(b.file)) { // books stored base64 (text-only push route)
+      const txt = await blob.text(); const bin = atob(txt.replace(/\s/g, ''));
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      blob = new Blob([bytes], { type: 'application/epub+zip' });
+    }
+    const file = new File([blob], b.id + '.epub', { type: 'application/epub+zip' });
+    await handleFile(file);
+    if (state.meta) freeMarkDownloaded(b.id, state.meta.id);
+    renderFreeShelf();
+    if (listen) setTimeout(() => { if (!state.playing && state.meta) playNarration(); }, 800);
+  } catch (e) {
+    console.error('free book download failed', e);
+    toast('Could not download "' + b.title + '" — check connection and try again.');
+    if (btn) { btn.disabled = false; btn.textContent = listen ? '▶ Listen' : 'Read'; }
+  }
+}
+async function shareFreeBook(b) {
+  const url = location.origin + location.pathname + '?book=' + encodeURIComponent(b.id);
+  const text = '📚 ' + b.title + ' by ' + b.author + ' — free to read & listen in this app:';
+  try {
+    if (navigator.share) { await navigator.share({ title: b.title, text: text, url: url }); return; }
+    throw new Error('no share');
+  } catch (e) {
+    try { await navigator.clipboard.writeText(text + ' ' + url); toast('Link copied — share it with your friends!'); }
+    catch (e2) { toast(url, 6000); }
+  }
+}
+function freeBookDeepLink() {
+  try {
+    const id = new URLSearchParams(location.search).get('book');
+    if (!id) return;
+    const b = FREE_BOOKS.find(x => x.id === id);
+    if (!b) return;
+    const card = document.querySelector('.free-card[data-free-id="' + id + '"]');
+    if (card) { card.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'center' }); card.classList.add('flash'); }
+    toast('📚 ' + b.title + ' — opening your free book…', 3500);
+    setTimeout(() => openFreeBook(b, false, null), 900);
+  } catch (e) {}
+}
+
 function renderLibrary() {
   const list = $('#recentList');
   if (!list) return;
@@ -6184,6 +6293,8 @@ function voiceEngineLabel(lang) {
   const v = deviceVoiceFor(lang);
   return v ? ('Phone voice: ' + v.name + (v.localService ? ' · works offline' : '')) : 'No voice on this phone yet';
 }
+let voicePanelLang = null;
+const VOICE_LANG_NAMES = { en:'English', te:'తెలుగు Telugu', hi:'हिन्दी Hindi', ta:'தமிழ் Tamil', kn:'ಕನ್ನಡ Kannada', ml:'മലയാളം Malayalam', bn:'বাংলা Bengali', mr:'मराठी Marathi', ur:'اردو Urdu', gu:'ગુજરાતી Gujarati', pa:'ਪੰਜਾਬੀ Punjabi', or:'ଓଡ଼ିଆ Odia', as:'অসমীয়া Assamese', es:'Español', fr:'Français', de:'Deutsch', pt:'Português', it:'Italiano', ru:'Русский', ja:'日本語', ko:'한국어', zh:'中文', ar:'العربية' };
 async function updateVoicePanel() {
   const p = $('#voicePanel');
   if (!p) return;
@@ -6193,7 +6304,23 @@ async function updateVoicePanel() {
   let html = '<h3>Voices</h3>' +
     '<p>Auto: online, a natural voice reads; offline, your downloaded voice reads first, phone voice only if needed.</p>' +
     '<p>Region: <b>' + esc(reg.region) + '</b> (from timezone ' + esc(reg.tz || '—') + '). English uses ' + esc(googleLangTag('en')) + '.</p>';
-  for (const [code, label] of [['en', 'English'], ['hi', 'Hindi'], ['te', 'Telugu']]) {
+  // v3.14: language first — chips, then ONLY that language's voices.
+  const langSet = new Set(['te', 'hi', 'en']);
+  FREE_BOOKS.forEach(b => langSet.add(b.lang));
+  DEVICE_VOICES.forEach(v => { if (v.lang) langSet.add(v.lang.toLowerCase().slice(0, 2)); });
+  if (state.meta && state.meta.language) langSet.add(langCode(state.meta.language));
+  if (!voicePanelLang || !langSet.has(voicePanelLang)) {
+    voicePanelLang = (state.meta && state.meta.language && langSet.has(langCode(state.meta.language)))
+      ? langCode(state.meta.language) : (regionInfo().region === 'IN' ? 'te' : (langSet.has(settings.uiLang) ? settings.uiLang : 'en'));
+  }
+  const ordered = [...langSet].sort((a, b) => {
+    const rank = c => c === voicePanelLang ? 0 : (['te','hi','en'].indexOf(c) >= 0 ? 1 + ['te','hi','en'].indexOf(c) : 5);
+    return rank(a) - rank(b) || a.localeCompare(b);
+  });
+  html += '<p><b>1 · Choose language</b></p><div class="lang-chips">' +
+    ordered.map(c => '<button type="button" class="lang-chip' + (c === voicePanelLang ? ' active' : '') + '" data-vlang-chip="' + c + '">' + esc(VOICE_LANG_NAMES[c] || c.toUpperCase()) + '</button>').join('') +
+    '</div><p><b>2 · Choose voice</b></p>';
+  for (const [code, label] of [[voicePanelLang, VOICE_LANG_NAMES[voicePanelLang] || voicePanelLang.toUpperCase()]]) {
     const choice = voiceChoiceFor(code);
     const current = deviceVoiceFor(code);
     html += '<p><b>' + label + '</b></p><div class="voice-pick-list">';
@@ -6243,6 +6370,9 @@ async function updateVoicePanel() {
     'Google Telugu: Google crowdsourced Telugu speech (OpenSLR 66), CC BY-SA 4.0. ' +
     'Models: rhasspy/piper-voices on Hugging Face. Downloaded voices stay until you delete them — hard refresh and clear cache keep them.</p>' + status;
   p.innerHTML = html;
+  p.querySelectorAll('[data-vlang-chip]').forEach(btn => {
+    btn.onclick = () => { voicePanelLang = btn.dataset.vlangChip; updateVoicePanel(); };
+  });
   const sample = code => code === 'te' ? 'సముద్రం ఒడ్డున ఒక పాత దీపస్తంభం ఉండేది.' : code === 'hi' ? 'Namaste, main aapki kitaab padhungi.' : 'Hello, I will read your book.';
   p.querySelectorAll('[data-choice]').forEach(btn => {
     btn.onclick = async () => {
@@ -7206,7 +7336,9 @@ async function init() {
   await migrateLegacyPdfEntries();
   renderLibrary();
   renderContinueCard();
+  renderFreeShelf();
   showScreen('home');
+  freeBookDeepLink();
   setLoadProgress(100, 'Ready');
   // v3.6.2 (F62): token-gated. The old unconditional setTimeout(hideLoad,
   // 450) raced any load that started within 450 ms of app start — a
