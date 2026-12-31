@@ -682,3 +682,7 @@ body.listening .page .sentence.speaking { opacity: 1; }
 .free-nav{background:rgba(255,255,255,.82);backdrop-filter:blur(6px);border-color:rgba(0,0,0,.08)}
 body[data-theme="dark"] .free-nav{background:rgba(38,38,44,.82)}
 @media (min-width:700px){.free-stage{height:400px}.free-stage .free-card{width:220px;height:330px}}
+
+/* v3.14.4 horizontal carousel: neighbours visible behind hero on phone too */
+.free-stage .free-card{width:min(196px,46vw);height:min(294px,69vw)}
+@media (min-width:700px){.free-stage .free-card{width:220px;height:330px}}
