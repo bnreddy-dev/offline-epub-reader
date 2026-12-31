@@ -1115,7 +1115,7 @@ body[data-theme="dark"] .free-nav{background:rgba(38,38,44,.82)}
         <span class="set-value">Natural online (region) · phone voice offline</span>
       </div>
       <div class="set-note" id="kokoroNote">Online, a natural voice reads (English matches your region by timezone). Offline, your phone voice always reads. Telugu Piper voices can be downloaded once in Voices and then work offline.</div>
-      <div class="set-note" id="appVersion">Version 3.14.4</div>
+      <div class="set-note" id="appVersion">Version 3.14.5</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1286,7 +1286,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.14.4';
+const APP_VERSION = '3.14.5';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -1723,8 +1723,8 @@ const GT_CHARS_PER_SEC = 10.5;    // measured: ~130 chars -> ~11.4s of audio
    (slow -> 1.30 lift = ~13.5 cps natural), en-IN 12.8 cps (already
    natural ~143 wpm -> 1.10 only, 1.30 would rush ~186 wpm).
    Baseline multiplies the user's speed setting; pitch preserved. */
-const GOOGLE_BASE_LIFT = { te: 1.12, hi: 1.12, en: 1.0 }; // v3.14.4 normal pace: te ~11.9cps at 1x (user: speed normal ga unchu)
-function googleBaseLift(lang) { return GOOGLE_BASE_LIFT[langCode(lang)] || 1.0; }
+const GOOGLE_BASE_LIFT = { te: 1.25, hi: 1.25, en: 1.08 }; // v3.14.5 true-normal 1x: te 10.6*1.25=~13.3cps, en ~154wpm (user: 1.12 felt 0.8x slow)
+function googleBaseLift(lang) { return GOOGLE_BASE_LIFT[langCode(lang)] || 1.08; }
 let gtLastFetchAt = 0;
 
 function langCode(lang) { return (lang || 'en').toLowerCase().slice(0, 2); }
@@ -2673,7 +2673,8 @@ const EDGE_CHUNK_CHARS = 350;
    A 1.30 base lift puts user 1x at a natural ~125-140 wpm, and because
    Edge tempo is set in SSML (server-side prosody, not playbackRate
    time-stretch), 1.25x/1.5x stay natural instead of robotic. */
-const EDGE_BASE_LIFT = 1.12; // v3.14.4 normal pace, matches Google lift
+const EDGE_BASE_LIFT = 1.25; // v3.14.5 fallback; per-language lift below matches Google
+function edgeBaseLift(lang) { return googleBaseLift(lang); }
 let edgeToastShown = false;
 let edgeFallbackToastShown = false;
 /* v3.8: Edge circuit breaker. The 2026-12-20 live test showed every
@@ -2874,7 +2875,8 @@ async function edgeSynthesizeChunkOnce(text, lang, cancelled, synthRate, voice, 
 }
 async function synthesizeEdgeSentence(clean, lang, opts) {
   const chunks = chunkForSpeech(clean, EDGE_CHUNK_CHARS);
-  const synthRate = clamp((opts.rate || 1) * EDGE_BASE_LIFT, 0.5, 2.4);
+  const lift = edgeBaseLift(lang);
+  const synthRate = clamp((opts.rate || 1) * lift, 0.5, 2.4);
   const parts = [];
   for (const chunk of chunks) {
     if (opts.cancelled && opts.cancelled()) throw new Error('cancelled');
@@ -2884,7 +2886,7 @@ async function synthesizeEdgeSentence(clean, lang, opts) {
       const last = res.words[res.words.length - 1];
       duration = Math.max(0.6, (last.offsetMs + last.durationMs) / 1000);
     }
-    parts.push({ blob: res.blob, text: chunk, words: res.words || [], duration, synthRate });
+    parts.push({ blob: res.blob, text: chunk, words: res.words || [], duration, synthRate, lift });
   }
   return { format: 'edge', parts, duration: parts.reduce((a, p) => a + p.duration, 0) };
 }
@@ -2916,7 +2918,7 @@ async function edgePlayPart(part, rate, token) {
   try {
     // Tempo was baked in at synthesis (SSML prosody); playbackRate only
     // covers a speed change made after this clip was prefetched.
-    a.playbackRate = clamp((rate * EDGE_BASE_LIFT) / (part.synthRate || EDGE_BASE_LIFT), 0.5, 2);
+    a.playbackRate = clamp((rate * (part.lift || EDGE_BASE_LIFT)) / (part.synthRate || part.lift || EDGE_BASE_LIFT), 0.5, 2);
     try { a.preservesPitch = true; } catch (e) {}
     a.src = url;
     const p = a.play();
@@ -3028,7 +3030,7 @@ function devicePlayPart(text, voice, rate, token, pitch) {
     for (const w of words) { starts.push(acc); acc += w.length + 1; }
     const u = new SpeechSynthesisUtterance(text);
     if (voice) { u.voice = voice; u.lang = voice.lang; }
-    u.rate = clamp((rate || 1) * 0.85, 0.5, 2.5); // v3.10.5: device voices run fast — 1x now feels like natural reading pace
+    u.rate = clamp((rate || 1) * 1.0, 0.5, 2.5); // v3.14.5: was 0.85 (user: 0.8x la undhi) — device 1x = true normal
     u.pitch = clamp(pitch || 1, 0.7, 1.4);
     let done = false;
     const keepAlive = setInterval(() => {
@@ -3191,7 +3193,7 @@ async function piperWorker() {
           const ids=raw;
           const feeds={input:new ort.Tensor('int64',BigInt64Array.from(ids.map(BigInt)),[1,ids.length]),
             input_lengths:new ort.Tensor('int64',BigInt64Array.from([BigInt(ids.length)]),[1]),
-            scales:new ort.Tensor('float32',Float32Array.from([cfg.inference.noise_scale*(m.noiseMul||1),(cfg.inference.length_scale||1)/((m.rate||1)*1.10),cfg.inference.noise_w*(m.noiseMul||1)]),[3])};
+            scales:new ort.Tensor('float32',Float32Array.from([cfg.inference.noise_scale*(m.noiseMul||1),(cfg.inference.length_scale||1)/((m.rate||1)*1.23),cfg.inference.noise_w*(m.noiseMul||1)]),[3])};
           if(sess.inputNames.includes('sid')) feeds.sid=new ort.Tensor('int64',BigInt64Array.from([BigInt(m.speaker||0)]),[1]);
           const res=await sess.run(feeds);
           const audio=res[sess.outputNames[0]].data;
@@ -4792,7 +4794,7 @@ async function warmChapterAudio(chIdx, token, showBar) {
   const cachedFlags = await Promise.all(sentences.map(async (sn) => {
     const clean = sanitizeForSpeech(sn.text, lang);
     if (!hasSpeakable(clean)) return true;
-    const rp = Math.max(-50, Math.min(100, Math.round((clamp(rateFor(sn) * EDGE_BASE_LIFT, 0.5, 2.4) - 1) * 100)));
+    const rp = Math.max(-50, Math.min(100, Math.round((clamp(rateFor(sn) * edgeBaseLift(lang), 0.5, 2.4) - 1) * 100)));
     let edgeOk = true;
     for (const c of chunkForSpeech(clean, EDGE_CHUNK_CHARS)) {
       if (!(await edgeCacheGet(c, edgeVoiceFor(lang), rp))) { edgeOk = false; break; }
