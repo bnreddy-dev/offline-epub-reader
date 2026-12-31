@@ -667,3 +667,17 @@ body.listening .page .sentence.speaking { opacity: 1; }
 .free-detail .free-src{margin-top:8px}
 @media (min-width:700px){.free-stage{height:380px}.free-stage .free-card{width:204px;height:306px}.free-nav{top:160px}}
 @media (prefers-reduced-motion:reduce){.free-stage .free-card{transition:none}}
+
+/* Free Books cylinder carousel (v3.14.2) — reference: curved ring band */
+.free-shelf{background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 72%,var(--bg)),var(--bg));border-radius:18px;padding:10px 0 4px;overflow:hidden}
+.free-stage{height:330px;perspective:1200px;overflow:hidden;cursor:grab}
+.free-stage:active{cursor:grabbing}
+.free-stage::after{display:none}
+.free-stage .free-card{width:min(196px,52vw);height:min(294px,78vw);transition:none;will-change:transform,filter,opacity}
+.free-stage .free-cover{border-radius:5%/4%;box-shadow:none}
+.free-stage .fc-img{border-radius:5%/4%}
+.free-stage .fc-lang,.free-stage .fc-title,.free-stage .fc-author{opacity:0}
+.free-stage .free-card.no-cover .fc-lang,.free-stage .free-card.no-cover .fc-title,.free-stage .free-card.no-cover .fc-author{opacity:1}
+.free-nav{background:rgba(255,255,255,.82);backdrop-filter:blur(6px);border-color:rgba(0,0,0,.08)}
+body[data-theme="dark"] .free-nav{background:rgba(38,38,44,.82)}
+@media (min-width:700px){.free-stage{height:400px}.free-stage .free-card{width:220px;height:330px}}

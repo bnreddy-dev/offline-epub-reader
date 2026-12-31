@@ -701,6 +701,20 @@ body.listening .page .sentence.speaking { opacity: 1; }
 @media (min-width:700px){.free-stage{height:380px}.free-stage .free-card{width:204px;height:306px}.free-nav{top:160px}}
 @media (prefers-reduced-motion:reduce){.free-stage .free-card{transition:none}}
 
+/* Free Books cylinder carousel (v3.14.2) — reference: curved ring band */
+.free-shelf{background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 72%,var(--bg)),var(--bg));border-radius:18px;padding:10px 0 4px;overflow:hidden}
+.free-stage{height:330px;perspective:1200px;overflow:hidden;cursor:grab}
+.free-stage:active{cursor:grabbing}
+.free-stage::after{display:none}
+.free-stage .free-card{width:min(196px,52vw);height:min(294px,78vw);transition:none;will-change:transform,filter,opacity}
+.free-stage .free-cover{border-radius:5%/4%;box-shadow:none}
+.free-stage .fc-img{border-radius:5%/4%}
+.free-stage .fc-lang,.free-stage .fc-title,.free-stage .fc-author{opacity:0}
+.free-stage .free-card.no-cover .fc-lang,.free-stage .free-card.no-cover .fc-title,.free-stage .free-card.no-cover .fc-author{opacity:1}
+.free-nav{background:rgba(255,255,255,.82);backdrop-filter:blur(6px);border-color:rgba(0,0,0,.08)}
+body[data-theme="dark"] .free-nav{background:rgba(38,38,44,.82)}
+@media (min-width:700px){.free-stage{height:400px}.free-stage .free-card{width:220px;height:330px}}
+
 </style>
 </head>
 <body>
@@ -1096,7 +1110,7 @@ body.listening .page .sentence.speaking { opacity: 1; }
         <span class="set-value">Natural online (region) · phone voice offline</span>
       </div>
       <div class="set-note" id="kokoroNote">Online, a natural voice reads (English matches your region by timezone). Offline, your phone voice always reads. Telugu Piper voices can be downloaded once in Voices and then work offline.</div>
-      <div class="set-note" id="appVersion">Version 3.14.1</div>
+      <div class="set-note" id="appVersion">Version 3.14.2</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1267,7 +1281,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.14.1';
+const APP_VERSION = '3.14.2';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -6892,6 +6906,7 @@ const FREE_GRAD = { te: 'linear-gradient(160deg,#7c2d12,#b45309)', hi: 'linear-g
 const FREE_LANG = { te:'తెలుగు', hi:'हिन्दी', en:'English', ta:'தமிழ்', kn:'ಕನ್ನಡ', ml:'മലയാളം', bn:'বাংলা', mr:'मराठी', ur:'اردو', gu:'ગુજરાતી', pa:'ਪੰਜਾਬੀ', or:'ଓଡ଼ିଆ', as:'অসমীয়া', es:'Español', fr:'Français', de:'Deutsch', pt:'Português', it:'Italiano', ru:'Русский', ja:'日本語', ko:'한국어', zh:'中文', ar:'العربية' };
 let freeFilter = 'all';
 let freeIndex = 0;
+let freePos = 0, freeTarget = 0, freeRaf = 0, freeAutoTimer = 0, freeHold = false;
 const freeCoverCache = {};
 async function freeCoverUrl(b) {
   if (!b.cover) return null;
@@ -6914,7 +6929,7 @@ function renderFreeShelf() {
     chips.innerHTML = '';
     [['all', 'All'], ...langs.map(c => [c, FREE_LANG[c] || c.toUpperCase()])].forEach(([c, label]) => {
       const chip = el('button', 'lang-chip' + (freeFilter === c ? ' active' : ''), label);
-      chip.onclick = () => { freeFilter = c; freeIndex = 0; renderFreeShelf(); };
+      chip.onclick = () => { freeFilter = c; freeIndex = 0; freePos = 0; freeTarget = 0; renderFreeShelf(); };
       chips.appendChild(chip);
     });
   }
@@ -6925,7 +6940,7 @@ function renderFreeShelf() {
   stage.setAttribute('role', 'listbox'); stage.setAttribute('aria-label', 'Free books carousel — swipe or tap a side book');
   stage.tabIndex = 0;
   books.forEach((b, i) => {
-    const card = el('div', 'free-card'); card.dataset.freeId = b.id; card.dataset.idx = i;
+    const card = el('div', 'free-card' + (b.cover ? '' : ' no-cover')); card.dataset.freeId = b.id; card.dataset.idx = i;
     card.setAttribute('role', 'option');
     const cov = el('div', 'free-cover');
     cov.style.background = FREE_GRAD[b.kids ? 'kids' : b.lang] || ['linear-gradient(160deg,#164e63,#0891b2)','linear-gradient(160deg,#4a044e,#a21caf)','linear-gradient(160deg,#3f3f46,#71717a)','linear-gradient(160deg,#713f12,#ca8a04)'][[...b.lang].reduce((a,c)=>a+c.charCodeAt(0),0)%4];
@@ -6938,71 +6953,127 @@ function renderFreeShelf() {
       cov.appendChild(img);
     }
     card.appendChild(cov);
-    card.onclick = () => { if (i !== freeIndex) { freeIndex = i; layoutFreeCarousel(); } };
+    card.onclick = () => { if (i !== freeIndex) goFree(i); };
     stage.appendChild(card);
   });
   const prev = el('button', 'free-nav prev', '‹'); prev.setAttribute('aria-label', 'Previous book');
   const next = el('button', 'free-nav next', '›'); next.setAttribute('aria-label', 'Next book');
-  prev.onclick = () => { freeIndex = Math.max(0, freeIndex - 1); layoutFreeCarousel(); };
-  next.onclick = () => { freeIndex = Math.min(books.length - 1, freeIndex + 1); layoutFreeCarousel(); };
+  prev.onclick = () => stepFree(-1);
+  next.onclick = () => stepFree(1);
   shelf.appendChild(stage); shelf.appendChild(prev); shelf.appendChild(next);
   const detail = el('div', 'free-detail'); detail.id = 'freeDetail';
   shelf.appendChild(detail);
-  // drag / swipe / wheel / keys
-  let dragX = null, dragMoved = 0;
-  stage.addEventListener('pointerdown', e => { dragX = e.clientX; dragMoved = 0; stage.setPointerCapture(e.pointerId); });
-  stage.addEventListener('pointermove', e => { if (dragX === null) return; dragMoved = e.clientX - dragX; });
-  stage.addEventListener('pointerup', e => {
+  // drag rotates the ring continuously; release snaps with dwell
+  let dragX = null, dragPos = 0, dragMoved = 0, lastX = 0, vel = 0;
+  stage.addEventListener('pointerdown', e => { dragX = e.clientX; lastX = e.clientX; dragPos = freePos; dragMoved = 0; vel = 0; freeHold = true; stopFreeAuto(); cancelAnimationFrame(freeRaf); try{stage.setPointerCapture(e.pointerId);}catch(err){} });
+  stage.addEventListener('pointermove', e => {
     if (dragX === null) return;
-    if (Math.abs(dragMoved) > 40) { freeIndex = Math.max(0, Math.min(books.length - 1, freeIndex + (dragMoved < 0 ? 1 : -1))); layoutFreeCarousel(); }
-    dragX = null;
+    dragMoved = e.clientX - dragX; vel = e.clientX - lastX; lastX = e.clientX;
+    const w = Math.min(220, stage.clientWidth * 0.52) || 180;
+    freePos = dragPos - dragMoved / (w * 0.95);
+    if (books.length < 7) freePos = Math.max(-0.35, Math.min(books.length - 0.65, freePos));
+    layoutFreeCarousel();
   });
+  const endDrag = () => {
+    if (dragX === null) return;
+    freeTarget = Math.round(freePos - vel / 60);
+    if (books.length < 7) freeTarget = Math.max(0, Math.min(books.length - 1, freeTarget));
+    dragX = null; freeHold = false; animateFree(); scheduleFreeAuto();
+  };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
   stage.addEventListener('wheel', e => {
-    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 24) {
-      e.preventDefault();
-      freeIndex = Math.max(0, Math.min(books.length - 1, freeIndex + (e.deltaX > 0 ? 1 : -1)));
-      layoutFreeCarousel();
-    }
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 24) { e.preventDefault(); stepFree(e.deltaX > 0 ? 1 : -1); }
   }, { passive: false });
   stage.addEventListener('keydown', e => {
-    if (e.key === 'ArrowRight') { freeIndex = Math.min(books.length - 1, freeIndex + 1); layoutFreeCarousel(); }
-    if (e.key === 'ArrowLeft') { freeIndex = Math.max(0, freeIndex - 1); layoutFreeCarousel(); }
+    if (e.key === 'ArrowRight') stepFree(1);
+    if (e.key === 'ArrowLeft') stepFree(-1);
   });
-  layoutFreeCarousel();
+  stage.addEventListener('pointerenter', () => { freeHold = true; stopFreeAuto(); });
+  stage.addEventListener('pointerleave', () => { if (dragX === null) { freeHold = false; scheduleFreeAuto(); } });
+  layoutFreeCarousel(); scheduleFreeAuto();
+}
+function freeWrapIndex(n) { return ((Math.round(freePos) % n) + n) % n; }
+function goFree(i) {
+  const n = freeFiltered().length; if (!n) return;
+  if (n >= 7) { let d = i - freeWrapIndex(n); if (d > n / 2) d -= n; if (d < -n / 2) d += n; freeTarget = Math.round(freePos) + d; }
+  else freeTarget = i;
+  animateFree(); scheduleFreeAuto();
+}
+function stepFree(d) {
+  const n = freeFiltered().length; if (!n) return;
+  freeTarget = Math.round(freeTarget) + d;
+  if (n < 7) freeTarget = Math.max(0, Math.min(n - 1, freeTarget));
+  animateFree(); scheduleFreeAuto();
+}
+function animateFree() {
+  cancelAnimationFrame(freeRaf);
+  const tick = () => {
+    const diff = freeTarget - freePos;
+    if (Math.abs(diff) < 0.0015) { freePos = freeTarget; layoutFreeCarousel(); return; }
+    freePos += diff * 0.075; // slow smooth ring rotation, ease-out dwell at centre
+    layoutFreeCarousel();
+    freeRaf = requestAnimationFrame(tick);
+  };
+  freeRaf = requestAnimationFrame(tick);
+}
+function stopFreeAuto() { clearTimeout(freeAutoTimer); }
+function scheduleFreeAuto() {
+  stopFreeAuto();
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (freeFiltered().length < 7) return;
+  freeAutoTimer = setTimeout(() => {
+    const stage = $('#freeStage');
+    const home = $('#home');
+    if (!stage || freeHold || document.hidden || (home && home.classList.contains('hidden'))) { scheduleFreeAuto(); return; }
+    const r = stage.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight) { scheduleFreeAuto(); return; }
+    freeTarget = Math.round(freeTarget) + 1; animateFree(); scheduleFreeAuto();
+  }, 3800);
 }
 function layoutFreeCarousel() {
   const books = freeFiltered();
-  const stage = $('#freeStage'); if (!stage) return;
-  const wide = stage.clientWidth > 560;
-  const step = wide ? 150 : 104;
+  const stage = $('#freeStage'); if (!stage || !books.length) return;
+  const n = books.length;
+  freeIndex = n >= 7 ? freeWrapIndex(n) : Math.max(0, Math.min(n - 1, Math.round(freePos)));
+  const cardW = Math.min(220, stage.clientWidth * 0.52) || 180;
+  const stepDeg = 32; // ~11 around the ring, 5 visible, far = thin slivers
+  const R = cardW / (2 * Math.tan(stepDeg * Math.PI / 360)) * 0.98; // touching band
   stage.querySelectorAll('.free-card').forEach(card => {
-    const off = (+card.dataset.idx) - freeIndex;
+    let off = (+card.dataset.idx) - freePos;
+    if (n >= 7) { off = ((off % n) + n * 1.5) % n - n / 2; }
     const abs = Math.abs(off);
-    card.style.transform = 'translate(-50%,-50%) translateX(' + (off * step) + 'px) translateZ(' + (-abs * 110) + 'px) rotateY(' + (off === 0 ? 0 : (off < 0 ? 44 : -44)) + 'deg) scale(' + (off === 0 ? 1.04 : 0.84) + ')';
-    card.style.zIndex = String(50 - abs);
-    card.style.opacity = abs > 3 ? '0' : '1';
-    card.style.filter = 'brightness(' + (off === 0 ? 1 : Math.max(0.55, 0.82 - abs * 0.09)) + ')';
-    card.style.pointerEvents = abs > 3 ? 'none' : 'auto';
-    card.classList.toggle('front', off === 0);
-    card.setAttribute('aria-selected', off === 0 ? 'true' : 'false');
+    const th = off * stepDeg * Math.PI / 180;
+    const x = Math.sin(th) * R;
+    const z = (Math.cos(th) - 1) * R;
+    card.style.transform = 'translate(-50%,-50%) translateX(' + x.toFixed(1) + 'px) translateZ(' + z.toFixed(1) + 'px) rotateY(' + (off * stepDeg).toFixed(2) + 'deg)';
+    card.style.zIndex = String(50 - Math.round(abs * 10));
+    card.style.opacity = abs > 2.9 ? '0' : String(Math.max(0, Math.min(1, 3.1 - abs)));
+    const blur = abs < 0.08 ? 0 : Math.min(5, (abs - 0.08) * 2.4);
+    card.style.filter = 'blur(' + blur.toFixed(2) + 'px) brightness(' + Math.max(0.52, 1 - abs * 0.17).toFixed(3) + ') saturate(' + Math.max(0.7, 1 - abs * 0.13).toFixed(3) + ')';
+    card.style.pointerEvents = abs > 2.9 ? 'none' : 'auto';
+    card.classList.toggle('front', abs < 0.5);
+    card.setAttribute('aria-selected', abs < 0.5 ? 'true' : 'false');
   });
   const detail = $('#freeDetail'); if (!detail) return;
+  if (detail.dataset.idx === String(freeIndex) && detail.children.length) return;
+  detail.dataset.idx = String(freeIndex);
   const b = books[freeIndex]; if (!b) { detail.innerHTML = ''; return; }
   const got = freeDownloaded();
   const inLib = got[b.id] && library.some(x => x.id === got[b.id]);
   detail.innerHTML = '';
   detail.appendChild(el('div', 'fd-title', b.title));
-  detail.appendChild(el('div', 'fd-author', b.author + ' · ' + (FREE_LANG[b.lang] || b.lang) + ' · ' + (b.size || '')));
+  detail.appendChild(el('div', 'fd-author', b.author + ' \u00b7 ' + (FREE_LANG[b.lang] || b.lang) + ' \u00b7 ' + (b.size || '')));
   const acts = el('div', 'free-actions');
-  const listen = el('button', 'free-btn listen', '▶ Listen');
+  const listen = el('button', 'free-btn listen', '\u25b6 Listen');
   const read = el('button', 'free-btn', inLib ? 'Open' : 'Read');
-  const share = el('button', 'free-btn free-share', '↗ Share'); share.setAttribute('aria-label', 'Share ' + b.title);
+  const share = el('button', 'free-btn free-share', '\u2197 Share'); share.setAttribute('aria-label', 'Share ' + b.title);
   listen.onclick = () => openFreeBook(b, true, listen);
   read.onclick = () => openFreeBook(b, false, read);
   share.onclick = () => shareFreeBook(b);
   acts.appendChild(listen); acts.appendChild(read); acts.appendChild(share);
   detail.appendChild(acts);
-  detail.appendChild(el('div', 'free-src', (inLib ? '✓ In your library · ' : '') + 'Source: ' + b.source + ' · ' + (freeIndex + 1) + ' / ' + books.length));
+  detail.appendChild(el('div', 'free-src', (inLib ? '\u2713 In your library \u00b7 ' : '') + 'Source: ' + b.source + ' \u00b7 ' + (freeIndex + 1) + ' / ' + books.length));
 }
 async function openFreeBook(b, listen, btn) {
   const got = freeDownloaded();
