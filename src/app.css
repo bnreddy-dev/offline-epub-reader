@@ -686,3 +686,7 @@ body[data-theme="dark"] .free-nav{background:rgba(38,38,44,.82)}
 /* v3.14.4 horizontal carousel: neighbours visible behind hero on phone too */
 .free-stage .free-card{width:min(196px,46vw);height:min(294px,69vw)}
 @media (min-width:700px){.free-stage .free-card{width:220px;height:330px}}
+
+/* v3.14.8 phone home fills the phone (desktop-site zoom fix companion) */
+body.dev-phone #home{max-width:none;width:100%;padding:20px 16px 32px}
+body.dev-phone .free-stage{height:330px}

@@ -720,6 +720,10 @@ body[data-theme="dark"] .free-nav{background:rgba(38,38,44,.82)}
 .free-stage .free-card{width:min(196px,46vw);height:min(294px,69vw)}
 @media (min-width:700px){.free-stage .free-card{width:220px;height:330px}}
 
+/* v3.14.8 phone home fills the phone (desktop-site zoom fix companion) */
+body.dev-phone #home{max-width:none;width:100%;padding:20px 16px 32px}
+body.dev-phone .free-stage{height:330px}
+
 </style>
 </head>
 <body>
@@ -1115,7 +1119,7 @@ body[data-theme="dark"] .free-nav{background:rgba(38,38,44,.82)}
         <span class="set-value">Neerja natural online (Indian English) · phone voice offline</span>
       </div>
       <div class="set-note" id="kokoroNote">Online, a natural voice reads (English matches your region by timezone). Offline, your phone voice always reads. Telugu Piper voices can be downloaded once in Voices and then work offline.</div>
-      <div class="set-note" id="appVersion">Version 3.14.7</div>
+      <div class="set-note" id="appVersion">Version 3.14.8</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1286,7 +1290,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.14.7';
+const APP_VERSION = '3.14.8';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5358,7 +5362,13 @@ function applyDeviceClass() {
     document.body.classList.add('dev-' + cls);
     const ratio = window.innerWidth / Math.max(1, sw);
     if (coarse && ratio > 1.25) {
-      document.documentElement.style.zoom = String(1 / ratio);
+      /* v3.14.8 (user phone screenshot): zoom compensation was INVERTED.
+         Desktop-site gives a 980px layout on a ~412px phone; zooming
+         OUT (1/ratio=0.42) shrank the whole app into the top ~40% with
+         a huge empty bottom. Zoom IN by ratio so effective CSS width
+         = physical width (980/2.38=412) and breakpoints/text/carousel
+         behave like a real phone. */
+      document.documentElement.style.zoom = String(Math.min(ratio, 3.5));
     } else {
       document.documentElement.style.zoom = '';
     }

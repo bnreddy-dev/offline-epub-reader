@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.14.7';
+const APP_VERSION = '3.14.8';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -4104,7 +4104,13 @@ function applyDeviceClass() {
     document.body.classList.add('dev-' + cls);
     const ratio = window.innerWidth / Math.max(1, sw);
     if (coarse && ratio > 1.25) {
-      document.documentElement.style.zoom = String(1 / ratio);
+      /* v3.14.8 (user phone screenshot): zoom compensation was INVERTED.
+         Desktop-site gives a 980px layout on a ~412px phone; zooming
+         OUT (1/ratio=0.42) shrank the whole app into the top ~40% with
+         a huge empty bottom. Zoom IN by ratio so effective CSS width
+         = physical width (980/2.38=412) and breakpoints/text/carousel
+         behave like a real phone. */
+      document.documentElement.style.zoom = String(Math.min(ratio, 3.5));
     } else {
       document.documentElement.style.zoom = '';
     }
