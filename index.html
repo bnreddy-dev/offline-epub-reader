@@ -724,6 +724,34 @@ body[data-theme="dark"] .free-nav{background:rgba(38,38,44,.82)}
 body.dev-phone #home{max-width:none;width:100%;padding:20px 16px 32px}
 body.dev-phone .free-stage{height:330px}
 
+/* v3.14.9 mobile app behaviour (user phone: settings scroll avatam
+   ledhu, back/close symbol ledhu, kindhaki swipe chesthe refresh).
+   Root causes: sheet-card width:100% + padding with the dead global
+   box-sizing reset pushed the ✕ off the right edge; the sheet head
+   scrolled away with the content; overscroll was only on body, so
+   #home/sheet scroll chained into Chrome pull-to-refresh. */
+html{overscroll-behavior:none;height:calc(100dvh / var(--app-zoom,1))}
+body{overscroll-behavior:none;height:calc(100dvh / var(--app-zoom,1))}
+#app{height:calc(100dvh / var(--app-zoom,1))}
+#home{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;box-sizing:border-box}
+.sheet{overscroll-behavior:contain;touch-action:pan-y}
+.sheet-card{box-sizing:border-box;max-height:min(calc(94dvh / var(--app-zoom,1)),calc(100dvh / var(--app-zoom,1) - env(safe-area-inset-top) - env(safe-area-inset-bottom)));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:thin}
+.sheet-card:not(.update-card):not(.exit-card){padding:0 0 calc(22px + env(safe-area-inset-bottom))}
+.sheet-card:not(.update-card):not(.exit-card)>*:not(.sheet-head){margin-left:20px;margin-right:20px}
+.sheet-head{position:sticky;top:0;z-index:6;background:var(--surface);margin:0;padding:calc(12px + env(safe-area-inset-top)) 14px 10px 20px;border-bottom:1px solid var(--border);border-radius:18px 18px 0 0}
+.sheet-head .icon-btn{width:44px;height:44px;min-width:44px;flex:0 0 44px;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center}
+.drawer{box-sizing:border-box;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-top:calc(14px + env(safe-area-inset-top));padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+.drawer-head{position:sticky;top:calc(-14px - env(safe-area-inset-top));z-index:6;background:var(--surface);margin:-14px -14px 12px;padding:calc(12px + env(safe-area-inset-top)) 10px 10px 14px;border-bottom:1px solid var(--border)}
+.drawer-head .icon-btn{width:44px;height:44px;min-width:44px;flex:0 0 44px;display:flex;align-items:center;justify-content:center}
+.reader-menu,.sleep-menu{overscroll-behavior:contain;max-height:calc(100dvh / var(--app-zoom,1) - 90px);overflow-y:auto;-webkit-overflow-scrolling:touch}
+body.dev-phone .sheet{align-items:flex-end}
+body.dev-phone #settingsSheet .sheet-card,body.dev-phone #voiceSheet .sheet-card,body.dev-phone #langSheet .sheet-card{width:100%;max-width:none;height:calc(94dvh / var(--app-zoom,1));max-height:calc(94dvh / var(--app-zoom,1));border-radius:18px 18px 0 0}
+body.dev-phone .sheet-card{width:100%;max-width:none}
+/* Installed PWA = app; browser tab = web. Safe areas + theme strip. */
+body.pwa-standalone #home{padding-top:calc(20px + env(safe-area-inset-top))}
+body.pwa-standalone .net-pill{top:calc(env(safe-area-inset-top) + 8px)}
+@media (display-mode:standalone){html,body{overscroll-behavior:none}}
+
 </style>
 </head>
 <body>
@@ -866,7 +894,7 @@ body.dev-phone .free-stage{height:330px}
       <aside id="drawer" class="drawer">
         <div class="drawer-head">
           <b>Contents</b>
-          <button id="btnDrawerClose" class="icon-btn">✕</button>
+          <button id="btnDrawerClose" class="icon-btn" aria-label="Close">✕</button>
         </div>
         <div class="drawer-search">
           <input id="searchInput" type="search" placeholder="Search in book…" data-i18n-ph="searchPh">
@@ -976,7 +1004,7 @@ body.dev-phone .free-stage{height:330px}
        they were, in a "Read aloud" section below the tabs. -->
   <div id="settingsSheet" class="sheet hidden">
     <div class="sheet-card">
-      <div class="sheet-head"><b data-i18n="settings">Settings</b><button id="btnSettingsClose" class="icon-btn">✕</button></div>
+      <div class="sheet-head"><b data-i18n="settings">Settings</b><button id="btnSettingsClose" class="icon-btn" aria-label="Close">✕</button></div>
       <div class="sheet-tabs" role="tablist">
         <button class="sheet-tab active" data-tab="text" role="tab">Text</button>
         <button class="sheet-tab" data-tab="lighting" role="tab">Lighting</button>
@@ -1119,7 +1147,7 @@ body.dev-phone .free-stage{height:330px}
         <span class="set-value">Neerja natural online (Indian English) · phone voice offline</span>
       </div>
       <div class="set-note" id="kokoroNote">Online, a natural voice reads (English matches your region by timezone). Offline, your phone voice always reads. Telugu Piper voices can be downloaded once in Voices and then work offline.</div>
-      <div class="set-note" id="appVersion">Version 3.14.8</div>
+      <div class="set-note" id="appVersion">Version 3.14.9</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -1127,7 +1155,7 @@ body.dev-phone .free-stage{height:330px}
   <!-- ============ VOICE SETUP SHEET ============ -->
   <div id="voiceSheet" class="sheet hidden">
     <div class="sheet-card">
-      <div class="sheet-head"><b data-i18n="voices">Voices</b><button id="btnVoiceClose" class="icon-btn">✕</button></div>
+      <div class="sheet-head"><b data-i18n="voices">Voices</b><button id="btnVoiceClose" class="icon-btn" aria-label="Close">✕</button></div>
       <div id="voicePanel"></div>
     </div>
   </div>
@@ -1137,7 +1165,7 @@ body.dev-phone .free-stage{height:330px}
        Reading language is always auto-detected from the book. -->
   <div id="langSheet" class="sheet hidden">
     <div class="sheet-card">
-      <div class="sheet-head"><b>Languages</b><button id="btnLangClose" class="icon-btn">✕</button></div>
+      <div class="sheet-head"><b>Languages</b><button id="btnLangClose" class="icon-btn" aria-label="Close">✕</button></div>
       <p class="set-note">Download a language voice for offline listening. The reading language is always detected automatically from the book — this is only for offline downloads.</p>
       <div id="langList" class="lang-list"></div>
     </div>
@@ -1149,7 +1177,7 @@ body.dev-phone .free-stage{height:330px}
        prompt) the tap did literally nothing. This sheet always opens. -->
   <div id="noteSheet" class="sheet hidden">
     <div class="sheet-card">
-      <div class="sheet-head"><b>Add a note</b><button id="btnNoteClose" class="icon-btn">✕</button></div>
+      <div class="sheet-head"><b>Add a note</b><button id="btnNoteClose" class="icon-btn" aria-label="Close">✕</button></div>
       <p id="noteQuote" class="note-quote"></p>
       <textarea id="noteText" rows="4" placeholder="Write your note…"></textarea>
       <div class="sheet-actions">
@@ -1290,7 +1318,7 @@ window.__PDF_WORKER_SRC__ = "/**\n * @licstart The following is the entire licen
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.14.8';
+const APP_VERSION = '3.14.9';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -5360,6 +5388,10 @@ function applyDeviceClass() {
     if (!coarse && window.innerWidth >= 1025) cls = 'desktop';
     document.body.classList.remove('dev-phone', 'dev-tablet', 'dev-desktop');
     document.body.classList.add('dev-' + cls);
+    /* v3.14.9: installed PWA behaves like an app, browser tab like web */
+    const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+    document.body.classList.toggle('pwa-standalone', !!standalone);
+    document.body.classList.toggle('web-browser', !standalone);
     const ratio = window.innerWidth / Math.max(1, sw);
     if (coarse && ratio > 1.25) {
       /* v3.14.8 (user phone screenshot): zoom compensation was INVERTED.
@@ -5368,9 +5400,12 @@ function applyDeviceClass() {
          a huge empty bottom. Zoom IN by ratio so effective CSS width
          = physical width (980/2.38=412) and breakpoints/text/carousel
          behave like a real phone. */
-      document.documentElement.style.zoom = String(Math.min(ratio, 3.5));
+      const z = Math.min(ratio, 3.5);
+      document.documentElement.style.zoom = String(z);
+      document.documentElement.style.setProperty('--app-zoom', String(z));
     } else {
       document.documentElement.style.zoom = '';
+      document.documentElement.style.setProperty('--app-zoom', '1');
     }
     return cls;
   } catch (e) { return 'desktop'; }
@@ -7997,6 +8032,13 @@ function openMoodMenu() {
   m.classList.remove('hidden');
 }
 
+/* v3.14.9: open a sheet scrolled to top so its sticky head + ✕ show */
+function openSheet(sel, after) {
+  const sh = $(sel); if (!sh) return;
+  sh.classList.remove('hidden');
+  const card = sh.querySelector('.sheet-card'); if (card) card.scrollTop = 0;
+  if (after) after();
+}
 /* ---------------- wiring ---------------- */
 function wire() {
   // v3.2: re-paginate whenever the page area itself changes size (the
@@ -8082,8 +8124,16 @@ function wire() {
     const drawer = $('#drawer');
     const openSheets = document.querySelectorAll('.sheet:not(.hidden)');
     const sheet = openSheets.length ? openSheets[openSheets.length - 1] : null;
-    if (drawer && drawer.classList.contains('open')) { closeDrawer('back'); return; }
+    /* v3.14.9: back closes the TOPMOST layer first */
+    const car = $('#carMode');
+    if (car && !car.classList.contains('hidden')) { car.classList.add('hidden'); return; }
+    for (const mid of ['#readerMenu', '#sleepMenu', '#moodMenu']) {
+      const m = $(mid);
+      if (m && !m.classList.contains('hidden')) { m.classList.add('hidden'); return; }
+    }
     if (sheet && sheet.id !== 'exitPopup') { sheet.classList.add('hidden'); return; }
+    if (drawer && drawer.classList.contains('open')) { closeDrawer('back'); return; }
+    if (document.body.classList.contains('focus-mode')) { focusExit(); return; }
     if (!$('#reader').classList.contains('hidden')) { goLibraryKeepPlaying(); return; }
     // Home screen back: ask before exit.
     const pop = $('#exitPopup');
@@ -8103,6 +8153,25 @@ function wire() {
      popstate everywhere. The 400ms debounce dedupes a back that
      fires both, and the trap re-arms before the debounce return. */
   window.addEventListener('popstate', handleAppBack);
+  /* v3.14.9: swipe-down must never pull-to-refresh inside the app.
+     CSS overscroll-behavior handles Chrome; this guard covers the
+     scroll-chaining case: a downward drag starting at the top of
+     the active scroller (or on a non-scrolling surface) is eaten,
+     normal scrolling and horizontal carousel swipes pass through. */
+  let ptrY = null, ptrX = null;
+  document.addEventListener('touchstart', ev => {
+    if (ev.touches.length === 1) { ptrY = ev.touches[0].clientY; ptrX = ev.touches[0].clientX; }
+  }, { passive: true });
+  document.addEventListener('touchmove', ev => {
+    if (ptrY == null || ev.touches.length !== 1) return;
+    const dy = ev.touches[0].clientY - ptrY;
+    const dx = ev.touches[0].clientX - ptrX;
+    if (dy > 12 && dy > Math.abs(dx)) {
+      const sc = ev.target && ev.target.closest ? ev.target.closest('.sheet-card, #home, .drawer, .reader-menu, .sleep-menu') : null;
+      if (!sc || sc.scrollTop <= 0) ev.preventDefault();
+    }
+  }, { passive: false });
+  document.addEventListener('touchend', () => { ptrY = null; ptrX = null; }, { passive: true });
   /* v3.12.0 (Audible Car Mode): giant glanceable controls. */
   const car = $('#carMode');
   const syncCar = () => { const t = $('#carTitle'); if (t && state.meta) t.textContent = state.meta.title; const b = $('#carPlay'); if (b) b.textContent = state.playing ? '⏸' : '▶'; };
@@ -8183,8 +8252,8 @@ function wire() {
   // v3.4 (fix D): the exit button is the way OUT of focus mode — the ⛶
   // button is in the hidden header, so without this there was no exit.
   $('#btnFocusExit').onclick = focusExit;
-  $('#btnReaderSettings').onclick = () => { $('#settingsSheet').classList.remove('hidden'); refreshOfflineDiag(); };
-  $('#btnHomeSettings').onclick = () => { $('#settingsSheet').classList.remove('hidden'); refreshOfflineDiag(); };
+  $('#btnReaderSettings').onclick = () => openSheet('#settingsSheet', refreshOfflineDiag);
+  $('#btnHomeSettings').onclick = () => openSheet('#settingsSheet', refreshOfflineDiag);
   $('#btnSettingsClose').onclick = () => $('#settingsSheet').classList.add('hidden');
   $('#settingsSheet').addEventListener('click', ev => { if (ev.target.id === 'settingsSheet') ev.target.classList.add('hidden'); });
   $('#btnMoodMenu').onclick = openMoodMenu;
@@ -8196,13 +8265,13 @@ function wire() {
      (Read aloud section) and reader ⋮ menu open the SAME voiceSheet.
      It stacks above settingsSheet (later in DOM, same z-index); closing
      it returns to reader/settings with place + playback untouched. */
-  function openVoices() { updateVoicePanel(); $('#voiceSheet').classList.remove('hidden'); }
+  function openVoices() { updateVoicePanel(); openSheet('#voiceSheet'); }
   $('#btnVoiceSetup').onclick = openVoices;
   const bvs = $('#btnVoicesFromSettings'); if (bvs) bvs.onclick = openVoices;
   const mv = $('#menuVoices'); if (mv) mv.onclick = () => { $('#readerMenu').classList.add('hidden'); openVoices(); };
   $('#btnVoiceClose').onclick = () => $('#voiceSheet').classList.add('hidden');
   $('#voiceSheet').addEventListener('click', ev => { if (ev.target.id === 'voiceSheet') ev.target.classList.add('hidden'); });
-  $('#btnLanguages').onclick = () => { renderLangList(); $('#langSheet').classList.remove('hidden'); };
+  $('#btnLanguages').onclick = () => { renderLangList(); openSheet('#langSheet'); };
   $('#btnLangClose').onclick = () => $('#langSheet').classList.add('hidden');
   // v3.6.3 (F72): note composer Save / Cancel / ✕ / backdrop tap.
   // Save goes through the existing addNote() (persist + toast + list).
@@ -8479,7 +8548,7 @@ function wire() {
   $('#menuFocus').onclick = () => { $('#readerMenu').classList.add('hidden'); document.body.classList.contains('focus-mode') ? focusExit() : focusEnter(); };
   $('#menuNote').onclick = () => { $('#readerMenu').classList.add('hidden'); showNoteComposer(); };
   $('#menuReadAloud').onclick = () => { $('#readerMenu').classList.add('hidden'); playNarration(); };
-  $('#menuSettings').onclick = () => { $('#readerMenu').classList.add('hidden'); $('#settingsSheet').classList.remove('hidden'); };
+  $('#menuSettings').onclick = () => { $('#readerMenu').classList.add('hidden'); openSheet('#settingsSheet', refreshOfflineDiag); };
   $('#menuHelp').onclick = () => { $('#readerMenu').classList.add('hidden'); toast('Swipe or use ‹ › to turn pages. Tap a word to hear it. Touch & hold text to add a note.', 4000); };
   $('#menuFeedback').onclick = () => { $('#readerMenu').classList.add('hidden'); toast('Thanks — tell Ira what to improve.'); };
   // On-page ‹ › turn buttons.

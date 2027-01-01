@@ -174,7 +174,7 @@
       <aside id="drawer" class="drawer">
         <div class="drawer-head">
           <b>Contents</b>
-          <button id="btnDrawerClose" class="icon-btn">✕</button>
+          <button id="btnDrawerClose" class="icon-btn" aria-label="Close">✕</button>
         </div>
         <div class="drawer-search">
           <input id="searchInput" type="search" placeholder="Search in book…" data-i18n-ph="searchPh">
@@ -284,7 +284,7 @@
        they were, in a "Read aloud" section below the tabs. -->
   <div id="settingsSheet" class="sheet hidden">
     <div class="sheet-card">
-      <div class="sheet-head"><b data-i18n="settings">Settings</b><button id="btnSettingsClose" class="icon-btn">✕</button></div>
+      <div class="sheet-head"><b data-i18n="settings">Settings</b><button id="btnSettingsClose" class="icon-btn" aria-label="Close">✕</button></div>
       <div class="sheet-tabs" role="tablist">
         <button class="sheet-tab active" data-tab="text" role="tab">Text</button>
         <button class="sheet-tab" data-tab="lighting" role="tab">Lighting</button>
@@ -427,7 +427,7 @@
         <span class="set-value">Neerja natural online (Indian English) · phone voice offline</span>
       </div>
       <div class="set-note" id="kokoroNote">Online, a natural voice reads (English matches your region by timezone). Offline, your phone voice always reads. Telugu Piper voices can be downloaded once in Voices and then work offline.</div>
-      <div class="set-note" id="appVersion">Version 3.14.8</div>
+      <div class="set-note" id="appVersion">Version 3.14.9</div>
       <button id="btnExportHighlights" class="tool-btn" data-i18n="exportHighlights">Export highlights</button>
     </div>
   </div>
@@ -435,7 +435,7 @@
   <!-- ============ VOICE SETUP SHEET ============ -->
   <div id="voiceSheet" class="sheet hidden">
     <div class="sheet-card">
-      <div class="sheet-head"><b data-i18n="voices">Voices</b><button id="btnVoiceClose" class="icon-btn">✕</button></div>
+      <div class="sheet-head"><b data-i18n="voices">Voices</b><button id="btnVoiceClose" class="icon-btn" aria-label="Close">✕</button></div>
       <div id="voicePanel"></div>
     </div>
   </div>
@@ -445,7 +445,7 @@
        Reading language is always auto-detected from the book. -->
   <div id="langSheet" class="sheet hidden">
     <div class="sheet-card">
-      <div class="sheet-head"><b>Languages</b><button id="btnLangClose" class="icon-btn">✕</button></div>
+      <div class="sheet-head"><b>Languages</b><button id="btnLangClose" class="icon-btn" aria-label="Close">✕</button></div>
       <p class="set-note">Download a language voice for offline listening. The reading language is always detected automatically from the book — this is only for offline downloads.</p>
       <div id="langList" class="lang-list"></div>
     </div>
@@ -457,7 +457,7 @@
        prompt) the tap did literally nothing. This sheet always opens. -->
   <div id="noteSheet" class="sheet hidden">
     <div class="sheet-card">
-      <div class="sheet-head"><b>Add a note</b><button id="btnNoteClose" class="icon-btn">✕</button></div>
+      <div class="sheet-head"><b>Add a note</b><button id="btnNoteClose" class="icon-btn" aria-label="Close">✕</button></div>
       <p id="noteQuote" class="note-quote"></p>
       <textarea id="noteText" rows="4" placeholder="Write your note…"></textarea>
       <div class="sheet-actions">

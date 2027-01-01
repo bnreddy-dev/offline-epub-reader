@@ -32,7 +32,7 @@
    the same number; on load the app fetches it (no-store) and, if it differs,
    shows a "New version available — Reload" banner. That is the stale-cache
    fix: a hard reload can never silently keep serving an old build. */
-const APP_VERSION = '3.14.8';
+const APP_VERSION = '3.14.9';
 
 /* ---------------- utilities ---------------- */
 const $ = s => document.querySelector(s);
@@ -4102,6 +4102,10 @@ function applyDeviceClass() {
     if (!coarse && window.innerWidth >= 1025) cls = 'desktop';
     document.body.classList.remove('dev-phone', 'dev-tablet', 'dev-desktop');
     document.body.classList.add('dev-' + cls);
+    /* v3.14.9: installed PWA behaves like an app, browser tab like web */
+    const standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+    document.body.classList.toggle('pwa-standalone', !!standalone);
+    document.body.classList.toggle('web-browser', !standalone);
     const ratio = window.innerWidth / Math.max(1, sw);
     if (coarse && ratio > 1.25) {
       /* v3.14.8 (user phone screenshot): zoom compensation was INVERTED.
@@ -4110,9 +4114,12 @@ function applyDeviceClass() {
          a huge empty bottom. Zoom IN by ratio so effective CSS width
          = physical width (980/2.38=412) and breakpoints/text/carousel
          behave like a real phone. */
-      document.documentElement.style.zoom = String(Math.min(ratio, 3.5));
+      const z = Math.min(ratio, 3.5);
+      document.documentElement.style.zoom = String(z);
+      document.documentElement.style.setProperty('--app-zoom', String(z));
     } else {
       document.documentElement.style.zoom = '';
+      document.documentElement.style.setProperty('--app-zoom', '1');
     }
     return cls;
   } catch (e) { return 'desktop'; }
@@ -6739,6 +6746,13 @@ function openMoodMenu() {
   m.classList.remove('hidden');
 }
 
+/* v3.14.9: open a sheet scrolled to top so its sticky head + ✕ show */
+function openSheet(sel, after) {
+  const sh = $(sel); if (!sh) return;
+  sh.classList.remove('hidden');
+  const card = sh.querySelector('.sheet-card'); if (card) card.scrollTop = 0;
+  if (after) after();
+}
 /* ---------------- wiring ---------------- */
 function wire() {
   // v3.2: re-paginate whenever the page area itself changes size (the
@@ -6824,8 +6838,16 @@ function wire() {
     const drawer = $('#drawer');
     const openSheets = document.querySelectorAll('.sheet:not(.hidden)');
     const sheet = openSheets.length ? openSheets[openSheets.length - 1] : null;
-    if (drawer && drawer.classList.contains('open')) { closeDrawer('back'); return; }
+    /* v3.14.9: back closes the TOPMOST layer first */
+    const car = $('#carMode');
+    if (car && !car.classList.contains('hidden')) { car.classList.add('hidden'); return; }
+    for (const mid of ['#readerMenu', '#sleepMenu', '#moodMenu']) {
+      const m = $(mid);
+      if (m && !m.classList.contains('hidden')) { m.classList.add('hidden'); return; }
+    }
     if (sheet && sheet.id !== 'exitPopup') { sheet.classList.add('hidden'); return; }
+    if (drawer && drawer.classList.contains('open')) { closeDrawer('back'); return; }
+    if (document.body.classList.contains('focus-mode')) { focusExit(); return; }
     if (!$('#reader').classList.contains('hidden')) { goLibraryKeepPlaying(); return; }
     // Home screen back: ask before exit.
     const pop = $('#exitPopup');
@@ -6845,6 +6867,25 @@ function wire() {
      popstate everywhere. The 400ms debounce dedupes a back that
      fires both, and the trap re-arms before the debounce return. */
   window.addEventListener('popstate', handleAppBack);
+  /* v3.14.9: swipe-down must never pull-to-refresh inside the app.
+     CSS overscroll-behavior handles Chrome; this guard covers the
+     scroll-chaining case: a downward drag starting at the top of
+     the active scroller (or on a non-scrolling surface) is eaten,
+     normal scrolling and horizontal carousel swipes pass through. */
+  let ptrY = null, ptrX = null;
+  document.addEventListener('touchstart', ev => {
+    if (ev.touches.length === 1) { ptrY = ev.touches[0].clientY; ptrX = ev.touches[0].clientX; }
+  }, { passive: true });
+  document.addEventListener('touchmove', ev => {
+    if (ptrY == null || ev.touches.length !== 1) return;
+    const dy = ev.touches[0].clientY - ptrY;
+    const dx = ev.touches[0].clientX - ptrX;
+    if (dy > 12 && dy > Math.abs(dx)) {
+      const sc = ev.target && ev.target.closest ? ev.target.closest('.sheet-card, #home, .drawer, .reader-menu, .sleep-menu') : null;
+      if (!sc || sc.scrollTop <= 0) ev.preventDefault();
+    }
+  }, { passive: false });
+  document.addEventListener('touchend', () => { ptrY = null; ptrX = null; }, { passive: true });
   /* v3.12.0 (Audible Car Mode): giant glanceable controls. */
   const car = $('#carMode');
   const syncCar = () => { const t = $('#carTitle'); if (t && state.meta) t.textContent = state.meta.title; const b = $('#carPlay'); if (b) b.textContent = state.playing ? '⏸' : '▶'; };
@@ -6925,8 +6966,8 @@ function wire() {
   // v3.4 (fix D): the exit button is the way OUT of focus mode — the ⛶
   // button is in the hidden header, so without this there was no exit.
   $('#btnFocusExit').onclick = focusExit;
-  $('#btnReaderSettings').onclick = () => { $('#settingsSheet').classList.remove('hidden'); refreshOfflineDiag(); };
-  $('#btnHomeSettings').onclick = () => { $('#settingsSheet').classList.remove('hidden'); refreshOfflineDiag(); };
+  $('#btnReaderSettings').onclick = () => openSheet('#settingsSheet', refreshOfflineDiag);
+  $('#btnHomeSettings').onclick = () => openSheet('#settingsSheet', refreshOfflineDiag);
   $('#btnSettingsClose').onclick = () => $('#settingsSheet').classList.add('hidden');
   $('#settingsSheet').addEventListener('click', ev => { if (ev.target.id === 'settingsSheet') ev.target.classList.add('hidden'); });
   $('#btnMoodMenu').onclick = openMoodMenu;
@@ -6938,13 +6979,13 @@ function wire() {
      (Read aloud section) and reader ⋮ menu open the SAME voiceSheet.
      It stacks above settingsSheet (later in DOM, same z-index); closing
      it returns to reader/settings with place + playback untouched. */
-  function openVoices() { updateVoicePanel(); $('#voiceSheet').classList.remove('hidden'); }
+  function openVoices() { updateVoicePanel(); openSheet('#voiceSheet'); }
   $('#btnVoiceSetup').onclick = openVoices;
   const bvs = $('#btnVoicesFromSettings'); if (bvs) bvs.onclick = openVoices;
   const mv = $('#menuVoices'); if (mv) mv.onclick = () => { $('#readerMenu').classList.add('hidden'); openVoices(); };
   $('#btnVoiceClose').onclick = () => $('#voiceSheet').classList.add('hidden');
   $('#voiceSheet').addEventListener('click', ev => { if (ev.target.id === 'voiceSheet') ev.target.classList.add('hidden'); });
-  $('#btnLanguages').onclick = () => { renderLangList(); $('#langSheet').classList.remove('hidden'); };
+  $('#btnLanguages').onclick = () => { renderLangList(); openSheet('#langSheet'); };
   $('#btnLangClose').onclick = () => $('#langSheet').classList.add('hidden');
   // v3.6.3 (F72): note composer Save / Cancel / ✕ / backdrop tap.
   // Save goes through the existing addNote() (persist + toast + list).
@@ -7221,7 +7262,7 @@ function wire() {
   $('#menuFocus').onclick = () => { $('#readerMenu').classList.add('hidden'); document.body.classList.contains('focus-mode') ? focusExit() : focusEnter(); };
   $('#menuNote').onclick = () => { $('#readerMenu').classList.add('hidden'); showNoteComposer(); };
   $('#menuReadAloud').onclick = () => { $('#readerMenu').classList.add('hidden'); playNarration(); };
-  $('#menuSettings').onclick = () => { $('#readerMenu').classList.add('hidden'); $('#settingsSheet').classList.remove('hidden'); };
+  $('#menuSettings').onclick = () => { $('#readerMenu').classList.add('hidden'); openSheet('#settingsSheet', refreshOfflineDiag); };
   $('#menuHelp').onclick = () => { $('#readerMenu').classList.add('hidden'); toast('Swipe or use ‹ › to turn pages. Tap a word to hear it. Touch & hold text to add a note.', 4000); };
   $('#menuFeedback').onclick = () => { $('#readerMenu').classList.add('hidden'); toast('Thanks — tell Ira what to improve.'); };
   // On-page ‹ › turn buttons.

@@ -690,3 +690,31 @@ body[data-theme="dark"] .free-nav{background:rgba(38,38,44,.82)}
 /* v3.14.8 phone home fills the phone (desktop-site zoom fix companion) */
 body.dev-phone #home{max-width:none;width:100%;padding:20px 16px 32px}
 body.dev-phone .free-stage{height:330px}
+
+/* v3.14.9 mobile app behaviour (user phone: settings scroll avatam
+   ledhu, back/close symbol ledhu, kindhaki swipe chesthe refresh).
+   Root causes: sheet-card width:100% + padding with the dead global
+   box-sizing reset pushed the ✕ off the right edge; the sheet head
+   scrolled away with the content; overscroll was only on body, so
+   #home/sheet scroll chained into Chrome pull-to-refresh. */
+html{overscroll-behavior:none;height:calc(100dvh / var(--app-zoom,1))}
+body{overscroll-behavior:none;height:calc(100dvh / var(--app-zoom,1))}
+#app{height:calc(100dvh / var(--app-zoom,1))}
+#home{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;box-sizing:border-box}
+.sheet{overscroll-behavior:contain;touch-action:pan-y}
+.sheet-card{box-sizing:border-box;max-height:min(calc(94dvh / var(--app-zoom,1)),calc(100dvh / var(--app-zoom,1) - env(safe-area-inset-top) - env(safe-area-inset-bottom)));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:thin}
+.sheet-card:not(.update-card):not(.exit-card){padding:0 0 calc(22px + env(safe-area-inset-bottom))}
+.sheet-card:not(.update-card):not(.exit-card)>*:not(.sheet-head){margin-left:20px;margin-right:20px}
+.sheet-head{position:sticky;top:0;z-index:6;background:var(--surface);margin:0;padding:calc(12px + env(safe-area-inset-top)) 14px 10px 20px;border-bottom:1px solid var(--border);border-radius:18px 18px 0 0}
+.sheet-head .icon-btn{width:44px;height:44px;min-width:44px;flex:0 0 44px;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center}
+.drawer{box-sizing:border-box;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding-top:calc(14px + env(safe-area-inset-top));padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+.drawer-head{position:sticky;top:calc(-14px - env(safe-area-inset-top));z-index:6;background:var(--surface);margin:-14px -14px 12px;padding:calc(12px + env(safe-area-inset-top)) 10px 10px 14px;border-bottom:1px solid var(--border)}
+.drawer-head .icon-btn{width:44px;height:44px;min-width:44px;flex:0 0 44px;display:flex;align-items:center;justify-content:center}
+.reader-menu,.sleep-menu{overscroll-behavior:contain;max-height:calc(100dvh / var(--app-zoom,1) - 90px);overflow-y:auto;-webkit-overflow-scrolling:touch}
+body.dev-phone .sheet{align-items:flex-end}
+body.dev-phone #settingsSheet .sheet-card,body.dev-phone #voiceSheet .sheet-card,body.dev-phone #langSheet .sheet-card{width:100%;max-width:none;height:calc(94dvh / var(--app-zoom,1));max-height:calc(94dvh / var(--app-zoom,1));border-radius:18px 18px 0 0}
+body.dev-phone .sheet-card{width:100%;max-width:none}
+/* Installed PWA = app; browser tab = web. Safe areas + theme strip. */
+body.pwa-standalone #home{padding-top:calc(20px + env(safe-area-inset-top))}
+body.pwa-standalone .net-pill{top:calc(env(safe-area-inset-top) + 8px)}
+@media (display-mode:standalone){html,body{overscroll-behavior:none}}
